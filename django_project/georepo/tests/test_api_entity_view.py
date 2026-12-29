@@ -48,6 +48,7 @@ from georepo.utils.dataset_view import (
     create_sql_view,
     calculate_entity_count_in_view
 )
+from georepo.utils.entity_query import do_generate_fuzzy_query
 from georepo.utils.permission import (
     grant_datasetview_external_viewer,
     revoke_datasetview_external_viewer,
@@ -1317,6 +1318,24 @@ class EntityViewTestSuite(EntityResponseChecker):
         response = view(request, **kwargs)
         self.assertEqual(response.status_code, 200)
         self.assert_view_entity_fuzzy_search_found_adm0_only(response)
+        # non-integer admin_level (e.g. SQL injection) should be rejected
+        for admin_level in ['0 OR 1=1', '0; SELECT pg_sleep(5)--', 'abc', '']:
+            request = self.factory.get(
+                reverse('v1:view-entity-fuzzy-search-by-name', kwargs=kwargs),
+                {'admin_level': admin_level}
+            )
+            request.user = self.superuser
+            response = view(request, **kwargs)
+            self.assertEqual(response.status_code, 400)
+        # admin_level must be bound, never interpolated into the query
+        payload = '0 OR 1=1'
+        fuzzy_query = do_generate_fuzzy_query(
+            self.dataset_view, 'paki', 4, 1, 10, payload
+        )
+        self.assertNotIn(payload, fuzzy_query['sql'])
+        self.assertNotIn(payload, fuzzy_query['count_sql'])
+        self.assertEqual(fuzzy_query['query_values'][-1], payload)
+        self.assertEqual(fuzzy_query['count_query_values'][-1], payload)
         # test permission
         kwargs = {
             'uuid': str(self.dataset_view.uuid),
