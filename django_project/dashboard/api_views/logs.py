@@ -1,5 +1,6 @@
 import csv
 import logging
+import glob
 import subprocess
 
 from django.db.models import Q
@@ -138,19 +139,25 @@ class CheckDjangoStorageUsage(APIView):
     permission_classes = [IsAdminUser]
 
     def check_space(self):
-        cmd = ['df -h']
+        cmd = ['df', '-h']
         bytes_arr = subprocess.check_output(
             cmd,
-            shell=True,
             stderr=subprocess.DEVNULL
         )
         return bytes_arr.decode('utf-8')
 
     def check_storage(self):
-        cmd = ['du -shc /* | sort -h']
+        # du exits with non-zero code when some paths are not readable,
+        # the sizes of the other paths are still valid
+        usage = subprocess.run(
+            ['du', '-shc', *glob.glob('/*')],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            check=False
+        )
         bytes_arr = subprocess.check_output(
-            cmd,
-            shell=True,
+            ['sort', '-h'],
+            input=usage.stdout,
             stderr=subprocess.DEVNULL
         )
         return bytes_arr.decode('utf-8')

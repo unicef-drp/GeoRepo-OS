@@ -6,6 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIRequestFactory
 
+from dashboard.api_views.view_sync import ViewSyncFilterValue
 from dashboard.api_views.views import (
     ViewFilterValue
 )
@@ -86,3 +87,24 @@ class TestViewFilterValue(TestCase):
             response.data,
             [self.dataset_view_1.max_privacy_level]
         )
+
+    def test_unknown_criteria(self):
+        for url_name, view in (
+            ('view-filter-value', ViewFilterValue),
+            ('view-sync-filter-value', ViewSyncFilterValue),
+        ):
+            request = self.factory.get(
+                reverse(url_name, kwargs={'criteria': 'unknown'})
+            )
+            request.user = self.superuser
+            response = view.as_view()(request, 'unknown')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data, [])
+
+    def test_sync_list_dataset(self):
+        request = self.factory.get(
+            reverse('view-sync-filter-value', kwargs={'criteria': 'dataset'})
+        )
+        request.user = self.superuser
+        response = ViewSyncFilterValue.as_view()(request, 'dataset')
+        self.assertEqual(response.data, [self.dataset_view_1.dataset.label])
