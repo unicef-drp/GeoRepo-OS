@@ -876,6 +876,50 @@ class TestApiEntity(EntityResponseChecker, TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data['results']), 0)
 
+    def test_entity_fuzzy_search_partial_name(self):
+        entity = GeographicalEntityF.create(
+            dataset=self.dataset,
+            type=self.entity_type,
+            is_validated=True,
+            is_approved=True,
+            is_latest=True,
+            internal_code='BMT',
+            revision_number=1,
+            label='Bomet Central Constituency',
+            unique_code='BMT',
+            start_date=isoparse('2023-01-01T06:16:13Z'),
+            concept_ucode='#BMT_1',
+            bbox='[1,1,1,1]'
+        )
+        EntityNameF.create(
+            geographical_entity=entity,
+            name=entity.label,
+            idx=0
+        )
+        EntityNameF.create(
+            geographical_entity=entity,
+            name='O\'Br"ien Township Administrative Area',
+            idx=1
+        )
+        view = EntityFuzzySearch.as_view()
+        # search text is only a part of a longer (alternate) name
+        for search_text in ['Bomet', 'O\'Br"ien']:
+            with self.subTest(search_text=search_text):
+                kwargs = {
+                    'uuid': str(self.dataset.uuid),
+                    'search_text': search_text
+                }
+                request = self.factory.get(
+                    reverse('v1:entity-fuzzy-search-by-name', kwargs=kwargs)
+                )
+                request.user = self.superuser
+                response = view(request, **kwargs)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    [x['ucode'] for x in response.data['results']],
+                    [entity.ucode]
+                )
+
     @mock.patch.object(
         EntityGeometryFuzzySearch, 'get_simplify_tolerance',
         mock.Mock(return_value=0.08))
