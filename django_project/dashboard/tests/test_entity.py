@@ -16,6 +16,10 @@ from georepo.utils.dataset_view import (
     init_view_privacy_level,
     calculate_entity_count_in_view
 )
+from georepo.utils.permission import (
+    grant_dataset_viewer,
+    grant_datasetview_external_viewer
+)
 from georepo.tests.model_factories import (
     GeographicalEntityF, EntityTypeF, DatasetF, EntityIdF,
     EntityNameF, LanguageF, UserF
@@ -445,3 +449,86 @@ class TestApiEntity(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('countries', response.data)
         self.assertEqual(len(response.data['countries']), 1)
+
+    def _search_country(self, user, object_type, **params):
+        kwargs = {'object_type': object_type}
+        request = self.factory.get(
+            reverse('country-search', kwargs=kwargs),
+            {'search_text': '', **params}
+        )
+        request.user = user
+        return CountrySearchAPI.as_view()(request, **kwargs)
+
+    def _set_public_entity(self):
+        """Make GO readable by level 1, Pakistan stays at level 4."""
+        self.entity.privacy_level = 1
+        self.entity.save(update_fields=['privacy_level'])
+
+    def test_country_search_access_in_dataset(self, mock_check_views):
+        self._set_public_entity()
+        viewer = UserF.create()
+        grant_dataset_viewer(self.dataset, viewer, 1)
+        dataset_id = self.dataset.id
+        self.assertEqual(self._search_country(
+            UserF.create(), 'dataset', dataset_id=dataset_id
+        ).status_code, 403)
+        response = self._search_country(
+            viewer, 'dataset', dataset_id=dataset_id)
+        self.assertEqual(list(response.data['countries']), ['GO'])
+        response = self._search_country(
+            self.superuser, 'dataset', dataset_id=dataset_id)
+        self.assertEqual(
+            list(response.data['countries']), ['GO', 'Pakistan'])
+        self.assertEqual(self._search_country(
+            viewer, 'dataset', dataset_id=99999999).status_code, 404)
+        self.assertEqual(self._search_country(
+            viewer, 'dataset', dataset_id='a').status_code, 400)
+        self.assertEqual(
+            self._search_country(viewer, 'dataset').status_code, 400)
+
+    def test_country_search_access_in_view(self, mock_check_views):
+        self._set_public_entity()
+        generate_default_view_dataset_latest(self.dataset)
+        dataset_view = DatasetView.objects.filter(
+            dataset=self.dataset,
+            default_type=DatasetView.DefaultViewType.IS_LATEST,
+            default_ancestor_code__isnull=True
+        ).first()
+        init_view_privacy_level(dataset_view)
+        viewer = UserF.create()
+        grant_dataset_viewer(self.dataset, viewer, 1)
+        external = UserF.create()
+        grant_datasetview_external_viewer(dataset_view, external, 1)
+        for params in [
+            {'view_id': dataset_view.id},
+            {'view_uuid': str(dataset_view.uuid)}
+        ]:
+            with self.subTest(params=params):
+                self.assertEqual(self._search_country(
+                    UserF.create(), 'view', **params).status_code, 403)
+                for user in [viewer, external]:
+                    response = self._search_country(user, 'view', **params)
+                    self.assertEqual(
+                        list(response.data['countries']), ['GO'])
+        dataset_view.min_privacy_level = 2
+        dataset_view.save(update_fields=['min_privacy_level'])
+        self.assertEqual(self._search_country(
+            viewer, 'view', view_id=dataset_view.id).status_code, 403)
+
+    def test_country_search_access_in_upload_session(self, mock_check_views):
+        uploader = UserF.create()
+        upload_session = LayerUploadSessionF.create(
+            dataset=self.dataset,
+            uploader=uploader
+        )
+        EntityUploadF.create(
+            upload_session=upload_session,
+            status='Valid',
+            original_geographical_entity=self.entity
+        )
+        self.assertEqual(self._search_country(
+            UserF.create(), 'upload_session', session_id=upload_session.id
+        ).status_code, 404)
+        response = self._search_country(
+            uploader, 'upload_session', session_id=upload_session.id)
+        self.assertEqual(list(response.data['countries']), ['GO'])

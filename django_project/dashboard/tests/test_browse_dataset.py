@@ -2,6 +2,7 @@ from uuid import uuid4
 import json
 import datetime
 from dateutil.parser import isoparse
+from django.http import Http404
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIRequestFactory
@@ -29,6 +30,7 @@ from dashboard.api_views.dataset import (
     UpdateDatasetStyle
 )
 from georepo.models import (
+    DatasetView,
     DatasetTilingConfig,
     AdminLevelTilingConfig,
     DatasetViewTilingConfig,
@@ -37,7 +39,12 @@ from georepo.models import (
 )
 from georepo.utils.permission import (
     grant_dataset_manager,
-    grant_dataset_viewer
+    grant_dataset_viewer,
+    grant_datasetview_external_viewer
+)
+from georepo.utils.dataset_view import (
+    generate_default_view_dataset_latest,
+    init_view_privacy_level
 )
 
 
@@ -190,6 +197,96 @@ class TestDatasetEntityDetail(TestCase):
         view = DatasetEntityDetail.as_view()
         response = view(request, **kwargs)
         self.assertEqual(response.status_code, 200)
+
+    def _get_detail(self, user, dataset, entity, view_uuid=None):
+        kwargs = {'id': dataset.id, 'entity_id': entity.id}
+        request = self.factory.get(
+            reverse('dashboard-dataset-detail', kwargs=kwargs),
+            {'view_uuid': str(view_uuid)} if view_uuid else {}
+        )
+        request.user = user
+        try:
+            response = DatasetEntityDetail.as_view()(request, **kwargs)
+        except Http404:
+            # raised by the permission mixin, before the API view handles it
+            return 404
+        return response.status_code
+
+    def _create_view(self, dataset):
+        generate_default_view_dataset_latest(dataset)
+        view = DatasetView.objects.filter(
+            dataset=dataset,
+            default_type=DatasetView.DefaultViewType.IS_LATEST,
+            default_ancestor_code__isnull=True
+        ).first()
+        init_view_privacy_level(view)
+        return view
+
+    def _create_entity(self, dataset, **kwargs):
+        return GeographicalEntityF.create(**{
+            'dataset': dataset,
+            'type': self.entity_type,
+            'is_approved': True,
+            'is_latest': True,
+            'geometry': self.geographical_entity.geometry,
+            'privacy_level': 1,
+            **kwargs
+        })
+
+    def test_entity_detail_from_other_dataset(self):
+        dataset_2 = DatasetF.create()
+        entity_2 = self._create_entity(dataset_2)
+        self.assertEqual(
+            self._get_detail(self.user_1, dataset_2, entity_2), 403)
+        self.assertEqual(
+            self._get_detail(self.user_1, self.dataset_1, entity_2), 404)
+
+    def test_entity_detail_privacy_level(self):
+        viewer = UserF.create()
+        grant_dataset_viewer(self.dataset_1, viewer, 1)
+        public_entity = self._create_entity(self.dataset_1)
+        self.assertEqual(self._get_detail(
+            viewer, self.dataset_1, self.geographical_entity), 404)
+        self.assertEqual(
+            self._get_detail(viewer, self.dataset_1, public_entity), 200)
+        self.assertEqual(self._get_detail(
+            UserF.create(is_superuser=True), self.dataset_1,
+            self.geographical_entity), 200)
+
+    def test_entity_detail_in_view(self):
+        entity = self._create_entity(self.dataset_1)
+        # not latest, so it is not in the view
+        outside = self._create_entity(self.dataset_1, is_latest=False)
+        view = self._create_view(self.dataset_1)
+        external = UserF.create()
+        grant_datasetview_external_viewer(view, external, 1)
+        self.assertEqual(self._get_detail(
+            external, self.dataset_1, entity, view.uuid), 200)
+        self.assertEqual(
+            self._get_detail(external, self.dataset_1, entity), 403)
+        self.assertEqual(self._get_detail(
+            external, self.dataset_1, outside, view.uuid), 404)
+        self.assertEqual(self._get_detail(
+            external, self.dataset_1, self.geographical_entity, view.uuid
+        ), 404)
+        viewer = UserF.create()
+        grant_dataset_viewer(self.dataset_1, viewer, 1)
+        self.assertEqual(self._get_detail(
+            viewer, self.dataset_1, entity, view.uuid), 200)
+        view.min_privacy_level = 2
+        view.save(update_fields=['min_privacy_level'])
+        self.assertEqual(self._get_detail(
+            viewer, self.dataset_1, entity, view.uuid), 403)
+
+    def test_entity_detail_with_view_of_other_dataset(self):
+        dataset_2 = DatasetF.create()
+        self._create_entity(dataset_2)
+        view_2 = self._create_view(dataset_2)
+        external = UserF.create()
+        grant_datasetview_external_viewer(view_2, external, 4)
+        self.assertEqual(self._get_detail(
+            external, self.dataset_1, self.geographical_entity, view_2.uuid
+        ), 404)
 
 
 class TestDashboardDatasetFilterValue(TestCase):
