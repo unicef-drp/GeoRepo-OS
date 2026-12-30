@@ -83,7 +83,8 @@ from dashboard.api_views.dataset import (
     CheckDatasetShortCode,
     UpdateDataset,
     DatasetAdminLevelNames,
-    DatasetBoundaryTypes
+    DatasetBoundaryTypes,
+    GroupDatasetList
 )
 from georepo.utils.permission import (
     grant_dataset_manager,
@@ -1472,6 +1473,37 @@ class TestApiViews(TestCase):
         self.assertEqual(dataset_view.dataset, dataset)
         self.assertIn(
             f'dataset_id = {dataset.id}', dataset_view.query_string)
+
+    def test_list_datasets_to_edit_view(self):
+        user = UserF.create()
+        dataset_view = DatasetViewF.create()
+        readable = DatasetF.create()
+        addable = DatasetF.create()
+        deprecated = DatasetF.create(is_active=False)
+        assign_perm('view_dataset_level_4', user, readable)
+        assign_perm('dataset_add_view', user, addable)
+        assign_perm('dataset_add_view', user, deprecated)
+
+        def list_ids(view_id):
+            # reload the user to clear cached permissions
+            request = self.factory.get(
+                reverse('dataset-group-list'), {'edit_view': view_id})
+            request.user = type(user).objects.get(id=user.id)
+            response = GroupDatasetList.as_view()(request)
+            self.assertEqual(response.status_code, 200)
+            return {item['id'] for item in response.data}
+
+        # no access to the view or its dataset
+        self.assertEqual(list_ids(dataset_view.id), {addable.id})
+        self.assertEqual(list_ids('true'), {addable.id})
+        # the view owner may not have access to its dataset
+        grant_datasetview_owner(dataset_view, user)
+        self.assertEqual(
+            list_ids(dataset_view.id), {addable.id, dataset_view.dataset_id})
+        # current dataset can be read only
+        other_view = DatasetViewF.create(dataset=readable)
+        self.assertEqual(
+            list_ids(other_view.id), {addable.id, readable.id})
 
     def test_detail_view(self):
         user = UserF.create(is_superuser=True)

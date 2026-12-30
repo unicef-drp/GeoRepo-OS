@@ -189,7 +189,7 @@ export default function ViewCreate(props: ViewCreateInterface) {
   useEffect(() => {
     let _query_params = 'create_view=true'
     if (searchParams.get('id')) {
-      _query_params = 'edit_view=true'
+      _query_params = `edit_view=${searchParams.get('id')}`
     }
     axios.get(`${datasetUrlList}?${_query_params}`).then(
       response => {
