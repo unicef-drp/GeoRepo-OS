@@ -101,6 +101,12 @@ class UserList(APIView):
 class UserDetail(APIView):
     permission_classes = [IsSuperUserOrSelf]
 
+    def get_permissions(self):
+        # POST is also routed with an id, where the self rule must not apply
+        if self.request.method == 'POST':
+            return [IsSuperUser()]
+        return super().get_permissions()
+
     def get_current_role(self, user):
         role = (
             user.georeporole.type if

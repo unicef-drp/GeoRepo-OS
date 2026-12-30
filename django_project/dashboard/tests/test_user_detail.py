@@ -3,8 +3,10 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
-from rest_framework.test import APIRequestFactory
+from knox.models import AuthToken
+from rest_framework.test import APIClient, APIRequestFactory
 
+from core.models.token_detail import ApiKey
 from dashboard.api_views.users import UserDetail, UserPermissionDetail
 from georepo.models.role import GeorepoRole
 from georepo.tests.model_factories import UserF
@@ -161,3 +163,51 @@ class TestUserDetailAccess(TestCase):
                     response = self.call('put', user, user, payload)
                     self.assertEqual(response.status_code, 400)
                     self.assert_unchanged(user)
+
+    def test_non_admin_api_key_cannot_gain_admin(self):
+        admins = set(
+            User.objects.filter(is_superuser=True).values_list(
+                'id', flat=True)
+        )
+        user_count = User.objects.count()
+        new_user = {
+            'username': 'new_admin',
+            'email': 'new_admin@example.com',
+            'password': 'password',
+            'role': 'Admin'
+        }
+        for user in (self.creator, self.viewer):
+            user.email = f'user_{user.id}@example.com'
+            user.save()
+            auth_token, key = AuthToken.objects.create(user=user)
+            ApiKey.objects.create(token=auth_token, owner=user.email)
+            client = APIClient()
+            client.credentials(
+                HTTP_AUTHORIZATION=f'Token {key}',
+                HTTP_GEOREPO_USER_KEY=user.email
+            )
+            own_url = reverse('user-detail', kwargs={'id': user.id})
+            other_url = reverse('user-detail', kwargs={'id': self.other.id})
+            # the key itself is valid
+            self.assertEqual(client.get(own_url).status_code, 200)
+            for method, url, data, status_code in (
+                ('post', reverse('user-create'), new_user, 403),
+                ('post', own_url, new_user, 403),
+                ('post', other_url, new_user, 403),
+                ('put', own_url, self.payload('Admin'), 400),
+                ('put', other_url, self.payload('Admin'), 403),
+            ):
+                with self.subTest(
+                    role=user.georeporole.type, method=method, url=url
+                ):
+                    response = getattr(client, method)(
+                        url, data, format='json')
+                    self.assertEqual(response.status_code, status_code)
+        self.assertEqual(User.objects.count(), user_count)
+        self.assertEqual(
+            set(
+                User.objects.filter(is_superuser=True).values_list(
+                    'id', flat=True)
+            ),
+            admins
+        )
