@@ -174,8 +174,12 @@ class UserDetail(APIView):
 
         if settings.USE_AZURE:
             user_kwargs['username'] = user_kwargs['email']
+        if not user_kwargs.get('username'):
+            return HttpResponseBadRequest('Username is required!')
+        # an empty password makes the account unusable for password login
+        password = user_kwargs.pop('password', None) or None
         try:
-            user = User.objects.create(**user_kwargs)
+            user = User.objects.create_user(password=password, **user_kwargs)
             if role == 'Admin':
                 # set to super admin + creator
                 user.is_superuser = True
@@ -189,7 +193,6 @@ class UserDetail(APIView):
                     user.georeporole.type = GeorepoRole.RoleType.CREATOR
                 else:
                     user.georeporole.type = GeorepoRole.RoleType.VIEWER
-            user.set_password(user_kwargs['password'])
             user.save()
         except IntegrityError:
             return HttpResponseBadRequest('Username already exist!')
