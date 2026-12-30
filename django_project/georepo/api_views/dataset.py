@@ -38,7 +38,7 @@ from georepo.serializers.dataset import (
     DetailedDatasetSerializer,
     DatasetExportRequestStatusSerializer
 )
-from georepo.utils.url_helper import get_page_size
+from georepo.utils.url_helper import get_int_param, get_page_size
 from georepo.api_views.api_collections import (
     SEARCH_DATASET_TAG,
     SEARCH_ENTITY_TAG,
@@ -139,7 +139,7 @@ class DatasetList(ApiCache, APISortBase):
 
     def get_response_data(self, request, *args, **kwargs):
         uuid = kwargs.get('uuid')
-        page = int(request.GET.get('page', '1'))
+        page = get_int_param(request, 'page', 1)
         page_size = get_page_size(request)
         module = get_object_or_404(
             Module, uuid=uuid, is_active=True

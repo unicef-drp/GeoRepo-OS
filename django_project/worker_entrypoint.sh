@@ -16,15 +16,9 @@ rm -f /var/run/celery/tile.pid
 rm -f /var/run/celery/validate.pid
 rm -f /var/run/celery/exporter.pid
 
-# copy flower daemon script
-rm -f /var/tmp/flower.pid
-cp flower.sh /etc/init.d/flower
-chmod +x /etc/init.d/flower
-update-rc.d flower defaults
-sleep 2
-/etc/init.d/flower start
+sh /home/web/django_project/fix_permissions.sh
 
-# start worker via supervisord
+# start workers and flower via supervisord
 /usr/bin/supervisord -c /supervisord.conf
 
 echo "-----------------------------------------------------"

@@ -13,7 +13,9 @@ WORKER_CHOICES = [
     "all",
 ]
 
-DEFAULT_SUPERVISOR_CONFIG = "/supervisord.conf"
+# Not configurable: supervisorctl prints parts of a file that it cannot parse,
+# and imports the plugins listed in the config
+SUPERVISOR_CONFIG = "/supervisord.conf"
 
 
 class Command(BaseCommand):
@@ -47,20 +49,11 @@ class Command(BaseCommand):
                 f"Choices: {', '.join(WORKER_CHOICES)}."
             )
         )
-        parser.add_argument(
-            "--config",
-            default=DEFAULT_SUPERVISOR_CONFIG,
-            help=(
-                "Path to the supervisord config file "
-                f"(default: {DEFAULT_SUPERVISOR_CONFIG})."
-            )
-        )
 
     def handle(self, *args, **options):
         """Handle the command execution."""
         action = options["action"]
         worker = options["worker"]
-        config = options["config"]
 
         if action == "restart":
             if not worker:
@@ -75,7 +68,7 @@ class Command(BaseCommand):
                     f"Choices: {', '.join(WORKER_CHOICES)}."
                 )
 
-        command = ["supervisorctl", "-c", config, action]
+        command = ["supervisorctl", "-c", SUPERVISOR_CONFIG, action]
         if worker:
             command.append(worker)
 

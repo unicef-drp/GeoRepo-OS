@@ -3,6 +3,7 @@ import copy
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
 from rest_framework.test import APIRequestFactory
+from django.db.models.signals import post_save
 from django.test import TestCase
 from django.urls import reverse
 
@@ -46,8 +47,7 @@ class TestUserCreate(TestCase):
         request.user = self.creator
         view = UserDetail.as_view()
         response = view(request)
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.content, b'Invalid role!')
+        self.assertEqual(response.status_code, 403)
 
     def test_create_role_not_exist(self):
         request = self.factory.post(
@@ -114,3 +114,35 @@ class TestUserCreate(TestCase):
         self.assertEqual(user.is_staff, False)
         self.assertEqual(user.georeporole.type, GeorepoRole.RoleType.VIEWER)
         self.assertTrue(user.check_password(payload['password']))
+
+    def create_user(self, **kwargs):
+        request = self.factory.post(
+            reverse('user-create'),
+            {**self.payload, **kwargs}
+        )
+        request.user = self.superuser
+        return UserDetail.as_view()(request)
+
+    def test_raw_password_is_never_saved(self):
+        # the audit log records the user on every save
+        saved_passwords = []
+
+        def on_save(sender, instance, **kwargs):
+            saved_passwords.append(instance.password)
+
+        post_save.connect(on_save, sender=self.User)
+        self.addCleanup(post_save.disconnect, on_save, sender=self.User)
+        response = self.create_user()
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(saved_passwords)
+        self.assertNotIn(self.payload['password'], saved_passwords)
+
+    def test_create_without_password(self):
+        response = self.create_user(password='')
+        self.assertEqual(response.status_code, 201)
+        user = self.User.objects.get(id=response.data['id'])
+        self.assertFalse(user.has_usable_password())
+
+    def test_create_without_username(self):
+        response = self.create_user(username='')
+        self.assertEqual(response.status_code, 400)

@@ -4,6 +4,7 @@ from django.core.mail import send_mail
 from django.template.loader import render_to_string
 from django.conf import settings
 from django.contrib.sites.models import Site
+from core.utils.errors import get_public_error_message
 
 from georepo.models import (
     ExportRequestBase,
@@ -59,7 +60,7 @@ def _run_exporter(request, exporter):
         logger.error('Failed Process Exporter!')
         logger.error(ex, exc_info=True)
         request.status = ERROR
-        request.errors = str(ex)
+        request.errors = get_public_error_message(ex)
         request.task_id = None
         request.status_text = str(ExportRequestStatusText.ABORTED)
         request.save(update_fields=[

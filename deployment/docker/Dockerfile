@@ -62,6 +62,16 @@ ADD deployment/docker/uwsgi_auth.conf /uwsgi_auth.conf
 # Add supervisord config for worker
 ADD deployment/docker/supervisord.conf /supervisord.conf
 
+# User that uwsgi, the Celery workers and Flower run as. The container itself
+# still starts as root (no USER here): the entrypoints fix volume permissions,
+# then uwsgi and supervisor switch to this user.
+# New named volumes copy the owner of these folders.
+RUN groupadd --gid 10001 web && \
+    useradd --uid 10001 --gid 10001 --create-home --home-dir /home/webuser \
+        --shell /usr/sbin/nologin web && \
+    install -d -o web -g web /home/web/media /home/web/arcgis \
+        /opt/layer_tiles /opt/tegola_config
+
 # Build front end
 WORKDIR /home/web/django_project/dashboard
 RUN npm install --legacy-peer-deps && npm run build-react

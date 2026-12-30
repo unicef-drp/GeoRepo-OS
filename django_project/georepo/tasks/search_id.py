@@ -8,6 +8,7 @@ from django.db.models.functions import Concat
 from django.db.models import Value as V, CharField
 from django.utils import timezone
 from django.core.files.base import ContentFile
+from core.utils.errors import get_public_error_message
 from georepo.models.dataset import Dataset
 from georepo.models.dataset_view import DatasetView
 from georepo.models.id_type import IdType
@@ -228,7 +229,7 @@ def process_search_id_request(request_id):
         print(traceback.format_exc())
         logger.error('Failed to process search id request!')
         logger.error(ex)
-        errors = str(ex)
+        errors = get_public_error_message(ex)
     finally:
         # end process
         end_process_search_id_request(

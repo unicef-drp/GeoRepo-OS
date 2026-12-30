@@ -1,4 +1,6 @@
 import csv
+import logging
+import glob
 import subprocess
 
 from django.db.models import Q
@@ -9,6 +11,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 
 from azure_auth.backends import AzureAuthRequiredMixin
+from core.utils.errors import UNEXPECTED_ERROR_MESSAGE
 from dashboard.models.entity_upload import (
     EntityUploadStatus,
     EntityUploadStatusLog
@@ -19,6 +22,8 @@ from georepo.models.dataset_view import (
     DatasetView
 )
 from dashboard.models.maintenance import StorageLog
+
+logger = logging.getLogger(__name__)
 
 
 class CSVBuffer:
@@ -134,19 +139,25 @@ class CheckDjangoStorageUsage(APIView):
     permission_classes = [IsAdminUser]
 
     def check_space(self):
-        cmd = ['df -h']
+        cmd = ['df', '-h']
         bytes_arr = subprocess.check_output(
             cmd,
-            shell=True,
             stderr=subprocess.DEVNULL
         )
         return bytes_arr.decode('utf-8')
 
     def check_storage(self):
-        cmd = ['du -shc /* | sort -h']
+        # du exits with non-zero code when some paths are not readable,
+        # the sizes of the other paths are still valid
+        usage = subprocess.run(
+            ['du', '-shc', *glob.glob('/*')],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            check=False
+        )
         bytes_arr = subprocess.check_output(
-            cmd,
-            shell=True,
+            ['sort', '-h'],
+            input=usage.stdout,
             stderr=subprocess.DEVNULL
         )
         return bytes_arr.decode('utf-8')
@@ -167,10 +178,11 @@ class CheckDjangoStorageUsage(APIView):
                 memory_log=self.check_memory()
             )
         except Exception as ex:
+            logger.error(ex, exc_info=True)
             return Response(
                 status=400,
                 data={
-                    'message': str(ex)
+                    'message': UNEXPECTED_ERROR_MESSAGE
                 }
             )
 

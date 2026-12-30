@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from area import area
 
 from azure_auth.backends import AzureAuthRequiredMixin
+from georepo.utils.url_helper import get_int_param
 from dashboard.models import EntityUploadStatus, BoundaryComparison
 from georepo.models import GeographicalEntity, BoundaryType
 from modules.admin_boundaries.admin_boundary_matching import (
@@ -312,8 +313,8 @@ class BoundaryComparisonMatchTable(AzureAuthRequiredMixin, APIView):
             EntityUploadStatus,
             id=kwargs.get('entity_upload_id')
         )
-        page = int(self.request.GET.get('page', '1'))
-        page_size = int(self.request.GET.get('page_size', '50'))
+        page = get_int_param(self.request, 'page', 1)
+        page_size = get_int_param(self.request, 'page_size', 50, min_value=1)
         sort_by = self.request.GET.get('sort_by', None)
         sort_direction = self.request.GET.get('sort_direction', None)
         sort_criteria = BoundaryComparisonSerializer.get_sort_attribute(
@@ -499,8 +500,8 @@ class BoundaryLinesMatchTable(AzureAuthRequiredMixin, APIView):
             EntityUploadStatus,
             id=kwargs.get('entity_upload_id')
         )
-        page = int(self.request.GET.get('page', '1'))
-        page_size = int(self.request.GET.get('page_size', '50'))
+        page = get_int_param(self.request, 'page', 1)
+        page_size = get_int_param(self.request, 'page_size', 50, min_value=1)
         sort_by = self.request.GET.get('sort_by', None)
         sort_direction = self.request.GET.get('sort_direction', None)
         sort_criteria = BoundaryLineSerializer.get_sort_attribute(
@@ -607,8 +608,8 @@ class RematchClosestEntities(AzureAuthRequiredMixin, APIView):
             BoundaryComparison,
             id=kwargs.get('boundary_comparison_id')
         )
-        page = int(request.GET.get('page', '1'))
-        page_size = int(request.GET.get('page_size', '5'))
+        page = get_int_param(request, 'page', 1)
+        page_size = get_int_param(request, 'page_size', 5, min_value=1)
         search_text = request.GET.get('search', '')
         entity = boundary_comparison.main_boundary
         _, closest_entities = get_closest_entities(

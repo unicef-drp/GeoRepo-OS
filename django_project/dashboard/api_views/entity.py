@@ -13,6 +13,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from guardian.shortcuts import get_objects_for_user
+from georepo.utils.url_helper import get_int_param
 from dashboard.models import (
     EntityUploadStatus,
     BatchEntityEdit,
@@ -497,8 +498,8 @@ class BatchEntityEditResultPageAPI(APIView):
                         )
                     }
                 )
-        page = int(self.request.GET.get('page', '1'))
-        page_size = int(self.request.GET.get('page_size', '10'))
+        page = get_int_param(self.request, 'page', 1)
+        page_size = get_int_param(self.request, 'page_size', 10, min_value=1)
         queryset = self._get_queryset(batch_edit)
         paginator = Paginator(queryset, page_size)
         total_page = math.ceil(paginator.count / page_size)

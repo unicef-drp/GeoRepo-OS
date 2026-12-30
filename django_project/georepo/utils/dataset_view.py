@@ -1,3 +1,4 @@
+import logging
 import re
 import time
 from typing import List
@@ -17,14 +18,20 @@ from georepo.models.dataset_view import (
     DatasetViewResource
 )
 from georepo.models.entity import GeographicalEntity
-from georepo.restricted_sql_commands import RESTRICTED_COMMANDS
 from georepo.models.dataset_tile_config import (
     DatasetTilingConfig
 )
 from georepo.models.dataset_view_tile_config import (
     DatasetViewTilingConfig
 )
+from georepo.utils.sql_escape import quote_view_literal
+from georepo.utils.view_query import (
+    InvalidViewQuery,
+    expand_joined_columns,
+    secure_view_query
+)
 
+logger = logging.getLogger(__name__)
 
 VIEW_LATEST_DESC = (
     'This dataset contains only the latest entities from main dataset'
@@ -213,13 +220,14 @@ def generate_default_view_adm0_latest(dataset: Dataset) -> List[DatasetView]:
                 f'where gg.dataset_id={dataset.id} '
                 'and gg.is_latest=true and gg.is_approved=true '
             )
+            adm0_literal = quote_view_literal(adm0)
             sql = (
                 sql +
                 'AND (('
                 'ancestor.id IS NULL '
-                f"AND gg.unique_code='{adm0}') "
+                f'AND gg.unique_code={adm0_literal}) '
                 'OR ('
-                f"ancestor.unique_code='{adm0}'"
+                f'ancestor.unique_code={adm0_literal}'
                 '));'
             )
             dataset_view = DatasetView.objects.create(
@@ -289,13 +297,14 @@ def generate_default_view_adm0_all_versions(
                 f'where gg.dataset_id={dataset.id} '
                 'and gg.is_approved=true '
             )
+            adm0_literal = quote_view_literal(adm0)
             sql = (
                 sql +
                 'AND (('
                 'ancestor.id IS NULL '
-                f"AND gg.unique_code='{adm0}') "
+                f'AND gg.unique_code={adm0_literal}) '
                 'OR ('
-                f"ancestor.unique_code='{adm0}'"
+                f'ancestor.unique_code={adm0_literal}'
                 '));'
             )
             dataset_view = DatasetView.objects.create(
@@ -353,54 +362,21 @@ def create_sql_view(view: DatasetView, **kwargs):
     :return: sql view name
     """
     start = time.time()
-    for restricted_command in RESTRICTED_COMMANDS:
-        # exclude dataset_id from restricted command
-        if restricted_command == 'dataset_id':
-            continue
-        if f'{restricted_command} ' in view.query_string.lower():
-            return False
-        if f' {restricted_command} ' in view.query_string.lower():
-            return False
-        if f' {restricted_command}' in view.query_string.lower():
-            return False
-        if f' {restricted_command};' in view.query_string.lower():
-            return False
+    try:
+        query_string = secure_view_query(view.query_string, view.dataset_id)
+    except InvalidViewQuery as ex:
+        logger.error(f'Invalid query in view {view.id}: {ex}')
+        return False
     view_name = view.uuid
-    query_string = view.query_string
     with connection.cursor() as cursor:
-        if '*' in query_string and 'join' in query_string.lower():
-            # This is join table, get the first table name
-            join_tag = 'join'
-            if 'left' in query_string.lower():
-                join_tag = 'left'
-            if 'right' in query_string.lower():
-                join_tag = 'right'
-            table_name = re.search(
-                r'(\w+\s*)' + join_tag, query_string.lower()
-            ).group(1).strip()
-
-            column_names_with_table = []
-            cursor.execute(
-                "SELECT * FROM INFORMATION_SCHEMA.COLUMNS "
-                "WHERE TABLE_NAME = N'{view_name}'".format(
-                    view_name='georepo_geographicalentity'
-                ))
-            columns = [col[0] for col in cursor.description]
-            col = [
-                dict(zip(columns, row))
-                for row in cursor.fetchall()
-            ]
-            column_names = [c['column_name'] for c in col]
-            for column_name in column_names:
-                column_names_with_table.append(
-                    f'{table_name}.{column_name}'
-                )
-
-            query_string = re.sub(
-                'select \*',
-                'SELECT {}'.format(','.join(column_names_with_table)),
-                query_string,
-                flags=re.IGNORECASE)
+        cursor.execute(
+            'SELECT column_name FROM INFORMATION_SCHEMA.COLUMNS '
+            'WHERE TABLE_NAME = %s ORDER BY ordinal_position',
+            [GeographicalEntity._meta.db_table]
+        )
+        query_string = expand_joined_columns(
+            query_string, [row[0] for row in cursor.fetchall()]
+        )
         if view.is_static:
             drop_sql = (
                 'DROP MATERIALIZED VIEW IF EXISTS "{view_name}"'

@@ -1,6 +1,8 @@
+import logging
 from typing import Tuple, List
 from django.contrib.gis.geos import Point
 from georepo.utils.entity_query import validate_datetime
+from georepo.utils.view_query import InvalidViewQuery, secure_view_query
 from georepo.models import (
     Dataset, DatasetView
 )
@@ -8,6 +10,24 @@ from georepo.models import (
 from dashboard.models import (
     EntitiesUserConfig
 )
+
+logger = logging.getLogger(__name__)
+
+
+def generate_custom_query_condition(query_string: str,
+                                    dataset: Dataset) -> str:
+    """Limit the entities to the result of a query written by a user."""
+    try:
+        query = secure_view_query(query_string, dataset.id)
+    except InvalidViewQuery as ex:
+        logger.error(f'Invalid query for dataset {dataset.id}: {ex}')
+        return ' AND FALSE '
+    query = query.replace('%', '%%')
+    return (
+        # validated by secure_view_query
+        ' AND gg.id IN (SELECT temp_table.id FROM ('  # nosec B608
+        f'{query}) AS temp_table) '
+    )
 
 
 def generate_query_condition(
@@ -198,15 +218,8 @@ def generate_entity_query(
         filter,
         privacy_level=privacy_level)
     if filter.query_string:
-        query_string = filter.query_string.replace(';', '')
-        query_string = query_string.replace('%', '%%')
-        sql_cond = (
-            sql_cond +
-            ' AND gg.id IN (SELECT temp_table.id FROM (' +
-            query_string +
-            ') AS temp_table'
-            ') '
-        )
+        sql_cond = sql_cond + generate_custom_query_condition(
+            filter.query_string, dataset)
     sql = (
         sql_select + sql_joins + sql_cond +
         'group by gg.id, parent_0.id, ge.label, '
@@ -282,15 +295,8 @@ def generate_entity_query_map(
         filter,
         privacy_level=privacy_level)
     if filter.query_string:
-        query_string = filter.query_string.replace(';', '')
-        query_string = query_string.replace('%', '%%')
-        sql_cond = (
-            sql_cond +
-            ' AND gg.id IN (SELECT temp_table.id FROM (' +
-            query_string +
-            ') AS temp_table'
-            ') '
-        )
+        sql_cond = sql_cond + generate_custom_query_condition(
+            filter.query_string, dataset)
     if filter.concept_ucode:
         sql_cond = (
             sql_cond +
@@ -390,15 +396,8 @@ def generate_entity_query_map_for_temp(
             sql_cond + 'AND gg.privacy_level <= %s ')
         query_values.append(privacy_level)
     if dataset_view:
-        query_string = dataset_view.query_string.replace(';', '')
-        query_string = query_string.replace('%', '%%')
-        sql_cond = (
-            sql_cond +
-            ' AND gg.id IN (SELECT temp_table.id FROM (' +
-            query_string +
-            ') AS temp_table'
-            ') '
-        )
+        sql_cond = sql_cond + generate_custom_query_condition(
+            dataset_view.query_string, dataset)
     sql = (
         sql_select + sql_joins + sql_cond
     )

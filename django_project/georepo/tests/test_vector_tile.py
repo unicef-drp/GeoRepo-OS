@@ -1,13 +1,16 @@
 import mock
 import os
 import json
+import toml
 from collections import OrderedDict
+from django.db import connection
 from django.test import TestCase
 from django.contrib.gis.geos import GEOSGeometry
 from georepo.utils import absolute_path
 from georepo.models import (
     DatasetTilingConfig,
     AdminLevelTilingConfig,
+    EntitySimplified,
     IdType,
     DatasetView,
     DatasetViewResource
@@ -17,12 +20,15 @@ from georepo.tests.model_factories import (
     DatasetF,
     GeographicalEntityF,
     EntityIdF,
+    EntityNameF,
     ModuleF
 )
+from georepo.api_views.tile import TileAPIView
 from georepo.utils.vector_tile import (
     create_view_configuration_files,
     generate_view_vector_tiles,
-    dataset_view_sql_query
+    dataset_view_sql_query,
+    set_pending_tile_cache_keys
 )
 from georepo.utils.dataset_view import (
     generate_default_view_dataset_latest
@@ -30,6 +36,20 @@ from georepo.utils.dataset_view import (
 from georepo.utils.dataset_view import (
     init_view_privacy_level
 )
+
+
+SPECIAL_LABELS = [
+    "O'Brien",
+    'double "quote"',
+    'back\\slash',
+    '100%s',
+    '{bbox_param} {x}',
+    '${DATABASE_PASSWORD}',
+    '!BBOX! !ZOOM!',
+    'emoji \U0001F30D',
+    'x" , (SELECT 1) as "y',
+    "x' OR '1'='1",
+]
 
 
 class DummyResult:
@@ -235,3 +255,108 @@ class TestVectorTile(TestCase):
             generate_view_vector_tiles(view_resource)
             mocked_file.assert_not_called()
             mo_subprocess.assert_not_called()
+
+    def _add_name(self, label, idx=0, name='Test name'):
+        return EntityNameF.create(
+            geographical_entity=self.entity_1,
+            name=name,
+            label=label,
+            idx=idx
+        )
+
+    def _add_simplified(self):
+        EntitySimplified.objects.create(
+            geographical_entity=self.entity_1,
+            simplify_tolerance=1,
+            simplified_geometry=self.entity_1.geometry
+        )
+
+    def _run_sql(self):
+        """Run the generated query and return the only row as a dict."""
+        sql = dataset_view_sql_query(
+            self.view_latest, 0, 4, 1,
+            bbox_param='TileBBox(0, 0, 0, 3857)',
+            intersects_param='TileBBox(0, 0, 0, 4326)'
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(sql)
+            columns = [col[0] for col in cursor.description]
+            rows = cursor.fetchall()
+        self.assertEqual(len(rows), 1)
+        return dict(zip(columns, rows[0]))
+
+    def test_sql_query_special_labels(self):
+        self._add_simplified()
+        for idx, label in enumerate(SPECIAL_LABELS):
+            self._add_name(label, idx, f'name {idx}')
+        row = self._run_sql()
+        for idx, label in enumerate(SPECIAL_LABELS):
+            with self.subTest(label=label):
+                self.assertEqual(row[label], f'name {idx}')
+        self.assertNotIn('y', row)
+
+    def test_sql_query_special_id_type(self):
+        self._add_simplified()
+        id_type = IdType.objects.create(name='a" , 1 as "b\'${X}')
+        EntityIdF.create(
+            code=id_type,
+            geographical_entity=self.entity_1,
+            default=False,
+            value='id value'
+        )
+        row = self._run_sql()
+        self.assertEqual(row[id_type.name], 'id value')
+        self.assertNotIn('b', row)
+
+    def test_sql_query_ordinary_labels(self):
+        labels = ['Alt Name (EN)', 'name_1-a.b', 'Nom français']
+        for idx, label in enumerate(labels):
+            self._add_name(label, idx)
+        self._add_name('', len(labels))
+        sql = dataset_view_sql_query(self.view_latest, 0, 4, 1)
+        for idx, label in enumerate(labels):
+            join_name = f'name_{idx + 1}_0'
+            self.assertIn(f'{join_name}.name as "{label}"', sql)
+            self.assertIn(f"{join_name}.label='{label}'", sql)
+        self.assertIn('name_4.name as "name_1"', sql)
+        self.assertIn("(name_4.label='' OR name_4.label IS NULL)", sql)
+        self.assertIn('.value as "PCode"', sql)
+        self.assertNotIn('U&', sql)
+
+    def test_live_tile_special_labels(self):
+        self._add_simplified()
+        AdminLevelTilingConfig.objects.update(simplify_tolerance=1)
+        for idx, label in enumerate(SPECIAL_LABELS):
+            self._add_name(label, idx)
+        view_resource = DatasetViewResource.objects.get(
+            dataset_view=self.view_latest,
+            privacy_level=2
+        )
+        with mock.patch(
+            'georepo.utils.vector_tile.cache'
+        ) as mocked_cache:
+            set_pending_tile_cache_keys(view_resource)
+        sqls = mocked_cache.set.call_args[0][1]
+        tile = bytes(TileAPIView().do_run_query(0, 0, 0, sqls))
+        for label in SPECIAL_LABELS:
+            with self.subTest(label=label):
+                self.assertIn(label.encode(), tile)
+
+    def test_configuration_file_special_labels(self):
+        for idx, label in enumerate(SPECIAL_LABELS):
+            self._add_name(label, idx)
+        view_resource = DatasetViewResource.objects.get(
+            dataset_view=self.view_latest,
+            privacy_level=4
+        )
+        with mock.patch(
+            'georepo.utils.vector_tile.open',
+            mock.mock_open()
+        ) as mocked_file:
+            create_view_configuration_files(view_resource)
+        content = mocked_file().write.call_args[0][0]
+        layer = toml.loads(content)['providers'][0]['layers'][0]
+        self.assertNotIn('${', layer['sql'])
+        self.assertNotIn('!ZOOM!', layer['sql'])
+        # escapes are still the same after reading the file
+        self.assertIn("U&'O\\0027Brien'", layer['sql'])

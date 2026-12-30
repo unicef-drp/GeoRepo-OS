@@ -21,6 +21,9 @@ echo 'Running initialize.py...'
 python -u initialize.py
 python manage.py migrate
 
+# After initialize.py, which creates media folders as root
+sh /home/web/django_project/fix_permissions.sh
+
 echo "-----------------------------------------------------"
 echo "FINISHED DJANGO ENTRYPOINT $(date)"
 echo "-----------------------------------------------------"

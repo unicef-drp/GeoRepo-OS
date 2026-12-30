@@ -40,6 +40,31 @@ def execute_django_command(self, execution_id):
         logger.error(f'CommandExecution {execution_id} not found')
         return
 
+    # Rows can be created without model validation, so always check here
+    if not execution.is_command_allowed:
+        execution.status = 'failed'
+        execution.error_message = (
+            f'Command "{execution.command_name}" is not allowed '
+            'to be executed with these arguments.'
+        )
+        execution.celery_task_id = self.request.id
+        execution.started_at = None
+        execution.completed_at = timezone.now()
+        execution.save(
+            update_fields=[
+                'status',
+                'error_message',
+                'celery_task_id',
+                'started_at',
+                'completed_at',
+            ]
+        )
+        logger.warning(
+            f'Refused to execute command {execution.command_name!r} '
+            f'(execution_id={execution_id})'
+        )
+        return
+
     # Update status to running
     execution.status = 'running'
     execution.started_at = timezone.now()

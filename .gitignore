@@ -41,3 +41,6 @@ scripts/data.plt
 scripts/*/
 
 .claude_vscode
+.claude
+# git worktrees
+worktrees/

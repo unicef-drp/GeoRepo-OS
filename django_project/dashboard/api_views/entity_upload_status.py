@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from azure_auth.backends import AzureAuthRequiredMixin
+from georepo.utils.url_helper import get_int_param
 from georepo.models.entity import GeographicalEntity
 from georepo.models.dataset import DatasetAdminLevelName
 from dashboard.models import LayerUploadSession, EntityUploadStatus, \
@@ -246,8 +247,8 @@ class EntityUploadStatusList(AzureAuthRequiredMixin, APIView):
             status_priority=status_priority
         ).order_by('status_priority', 'id')
         # apply pagination
-        page = int(self.request.GET.get('page', '1'))
-        page_size = int(self.request.GET.get('page_size', '10'))
+        page = get_int_param(self.request, 'page', 1)
+        page_size = get_int_param(self.request, 'page_size', 10, min_value=1)
         paginator = Paginator(entity_uploads, page_size)
         total_page = math.ceil(paginator.count / page_size)
         total_count = paginator.count
