@@ -1,4 +1,5 @@
 import mock
+from django.db import connection
 from django.test import TestCase
 from georepo.models.dataset_view import (
     DatasetView,
@@ -292,6 +293,55 @@ class TestToolsDatasetView(TestCase):
             DATASET_VIEW_SUBSET_TAG,
             view.tags.values_list('name', flat=True)
         )
+
+    def test_generate_default_view_adm0_special_codes(self):
+        generators = {
+            DatasetView.DefaultViewType.IS_LATEST:
+                generate_default_view_adm0_latest,
+            DatasetView.DefaultViewType.ALL_VERSIONS:
+                generate_default_view_adm0_all_versions
+        }
+        codes = ['PAK', "O'Brien", 'a\\b', "a\\'b", "x' OR '1'='1"]
+        dataset = DatasetF.create()
+        expected = {}
+        for code in codes:
+            adm0 = GeographicalEntityF.create(
+                unique_code=code,
+                level=0,
+                dataset=dataset,
+                is_latest=True,
+                is_approved=True
+            )
+            child = GeographicalEntityF.create(
+                unique_code='child',
+                level=1,
+                parent=adm0,
+                ancestor=adm0,
+                dataset=dataset,
+                is_latest=True,
+                is_approved=True
+            )
+            expected[code] = {adm0.id, child.id}
+        for default_type, generate in generators.items():
+            generate(dataset)
+            for code in codes:
+                with self.subTest(type=default_type, code=code):
+                    view = DatasetView.objects.get(
+                        dataset=dataset,
+                        default_type=default_type,
+                        default_ancestor_code=code
+                    )
+                    self.assertTrue(check_view_exists(str(view.uuid)))
+                    with connection.cursor() as cursor:
+                        cursor.execute(f'SELECT id FROM "{view.uuid}"')
+                        ids = {row[0] for row in cursor.fetchall()}
+                    self.assertEqual(ids, expected[code])
+                    if code == 'PAK':
+                        self.assertIn(
+                            "AND gg.unique_code='PAK') "
+                            "OR (ancestor.unique_code='PAK'));",
+                            view.query_string
+                        )
 
     def test_trigger_generate_dynamic_views(self):
         dataset = DatasetF.create(

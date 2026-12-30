@@ -24,6 +24,7 @@ from georepo.models.dataset_tile_config import (
 from georepo.models.dataset_view_tile_config import (
     DatasetViewTilingConfig
 )
+from georepo.utils.sql_escape import quote_view_literal
 from georepo.utils.view_query import (
     InvalidViewQuery,
     expand_joined_columns,
@@ -219,13 +220,14 @@ def generate_default_view_adm0_latest(dataset: Dataset) -> List[DatasetView]:
                 f'where gg.dataset_id={dataset.id} '
                 'and gg.is_latest=true and gg.is_approved=true '
             )
+            adm0_literal = quote_view_literal(adm0)
             sql = (
                 sql +
                 'AND (('
                 'ancestor.id IS NULL '
-                f"AND gg.unique_code='{adm0}') "
+                f'AND gg.unique_code={adm0_literal}) '
                 'OR ('
-                f"ancestor.unique_code='{adm0}'"
+                f'ancestor.unique_code={adm0_literal}'
                 '));'
             )
             dataset_view = DatasetView.objects.create(
@@ -295,13 +297,14 @@ def generate_default_view_adm0_all_versions(
                 f'where gg.dataset_id={dataset.id} '
                 'and gg.is_approved=true '
             )
+            adm0_literal = quote_view_literal(adm0)
             sql = (
                 sql +
                 'AND (('
                 'ancestor.id IS NULL '
-                f"AND gg.unique_code='{adm0}') "
+                f'AND gg.unique_code={adm0_literal}) '
                 'OR ('
-                f"ancestor.unique_code='{adm0}'"
+                f'ancestor.unique_code={adm0_literal}'
                 '));'
             )
             dataset_view = DatasetView.objects.create(
