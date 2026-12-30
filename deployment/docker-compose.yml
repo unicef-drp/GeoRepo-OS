@@ -28,6 +28,9 @@ x-common-django:
     - REDIS_HOST=${REDIS_HOST:-redis}
     - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
     - RABBITMQ_HOST=${RABBITMQ_HOST:-rabbitmq}
+    # Flower basic auth, Flower does not start without a password
+    - FLOWER_USER=${FLOWER_USER:-flower}
+    - FLOWER_PASSWORD=${FLOWER_PASSWORD:-}
     - LAYER_TILES_PATH=${LAYER_TILES_PATH:-/opt/layer_tiles}
     - DJANGO_SETTINGS_MODULE=${DJANGO_SETTINGS_MODULE:-core.settings.prod}
     - INITIAL_FIXTURES=${INITIAL_FIXTURES:-True}

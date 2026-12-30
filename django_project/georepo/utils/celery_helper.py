@@ -2,6 +2,7 @@ import requests
 import logging
 from ast import literal_eval as make_tuple
 from celery.result import AsyncResult
+from django.conf import settings
 from core.celery import app
 from georepo.models.background_task import BackgroundTask
 from georepo.models.dataset_view import (
@@ -20,13 +21,19 @@ REST_URL = (
     'http://worker:8080/flower/api/task/info/'
 )
 TASK_NOT_FOUND = 'NOT FOUND'
+# timeout in seconds
+REQUEST_TIMEOUT = 10
 
 
 def get_task_status(task_id: str):
     """Fetch task status from Flower API"""
     status = None
     try:
-        response = requests.get(f'{REST_URL}{task_id}')
+        response = requests.get(
+            f'{REST_URL}{task_id}',
+            auth=(settings.FLOWER_USER, settings.FLOWER_PASSWORD),
+            timeout=REQUEST_TIMEOUT
+        )
         if response.status_code == 404:
             # when the task is not found, means:
             # - task is not sent to worker yet
@@ -34,13 +41,23 @@ def get_task_status(task_id: str):
             # - too old task that has been removed after success/failure
             status = TASK_NOT_FOUND
         else:
+            # e.g. 401 when the credentials do not match the worker
+            response.raise_for_status()
             detail = response.json()
             # possible STATE: 'PENDING', 'RECEIVED',
             # 'STARTED', 'SUCCESS', 'FAILURE',
             status = detail['state'] if 'state' in detail else ''
-    except requests.exceptions.ConnectionError as errc:
-        logger.error('Error connect : ', errc)
-        raise RuntimeError('Unable to connect to Worker Flower API!')
+    except requests.exceptions.HTTPError as ex:
+        logger.error('Flower API returned an error: %s', ex)
+        raise RuntimeError(
+            'Worker Flower API returned status '
+            f'{ex.response.status_code}!'
+        ) from ex
+    except requests.exceptions.RequestException as ex:
+        logger.error('Error connecting to Flower API: %s', ex)
+        raise RuntimeError(
+            'Unable to connect to Worker Flower API!'
+        ) from ex
     return status
 
 

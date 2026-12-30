@@ -29,7 +29,7 @@ django-taggit==3.1.0
 pyjwt==2.6.0
 pyjwt[crypto]
 msal==1.21.0
-flower==1.2.0
+flower==2.0.1
 # django captcha
 pillow==9.5.0
 django-simple-captcha==0.5.17

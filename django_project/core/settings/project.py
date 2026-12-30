@@ -163,3 +163,7 @@ EXPORT_DATA_EXPIRY_IN_HOURS = int(os.environ.get(
 LOGS_DIRECTORY = os.environ.get(
     'LOGS_DIRECTORY', '/home/web/logs'
 )
+
+# Flower basic auth credentials
+FLOWER_USER = os.environ.get('FLOWER_USER', '')
+FLOWER_PASSWORD = os.environ.get('FLOWER_PASSWORD', '')
