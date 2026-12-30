@@ -1,4 +1,3 @@
-import re
 import uuid
 import math
 import logging
@@ -16,7 +15,8 @@ from django.contrib.contenttypes.models import ContentType
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
+from guardian.shortcuts import get_objects_for_user
 from azure_auth.backends import AzureAuthRequiredMixin
 from dashboard.serializers.view import (
     DatasetViewSerializer, DatasetViewDetailSerializer
@@ -28,7 +28,6 @@ from georepo.models import (
     TaggedRecord
 )
 from dashboard.models.entities_user_config import EntitiesUserConfig
-from georepo.restricted_sql_commands import RESTRICTED_COMMANDS
 from georepo.models.dataset_view import (
     DATASET_VIEW_ALL_VERSIONS_TAG,
     DATASET_VIEW_LATEST_TAG,
@@ -44,6 +43,11 @@ from georepo.utils.permission import (
     check_user_has_view_permission,
     get_views_for_user,
     get_view_permission_privacy_level
+)
+from georepo.utils.view_query import (
+    InvalidViewQuery,
+    count_view_query,
+    secure_view_query
 )
 
 
@@ -65,69 +69,38 @@ RESTRICTED_TAGS = [
 
 class QueryStringCheck(object):
     """
-    Check query string, and update the tables
+    Check query string, and limit it to the dataset
     """
     query_string = ""
-    extra_fields = {}
 
-    def check_query(self):
-        for prohibited_command in RESTRICTED_COMMANDS:
-            search_reqex = r'\b' + re.escape(prohibited_command) + r'\b'
-            if re.search(search_reqex, self.query_string, re.IGNORECASE):
-                logger.error(
-                    'Invalid query: '
-                    f'prohibited command {prohibited_command}!'
-                )
-                return False
-
-        if ';' not in self.query_string:
-            self.query_string += ';'
-
-        # Update table name, add georepo prefix
-        for table_name in TABLE_NAMES:
-            georepo_table_name = f'georepo_{table_name}'
-            if (
-                table_name in self.query_string and
-                georepo_table_name not in self.query_string
-            ):
-                self.query_string = self.query_string.replace(
-                    table_name,
-                    georepo_table_name
-                )
-
-        if self.extra_fields:
-            is_first_cond = False
-            if 'where' not in self.query_string.lower():
-                self.query_string = (
-                    self.query_string.replace(
-                        ';', ' WHERE ;')
-                )
-                is_first_cond = True
-            for (key, value) in self.extra_fields.items():
-                if key not in self.query_string:
-                    if 'join' in self.query_string.lower():
-                        # This is join table, get the first table name
-                        join_tag = 'join'
-                        if 'left' in self.query_string.lower():
-                            join_tag = 'left'
-                        if 'right' in self.query_string.lower():
-                            join_tag = 'right'
-                        key = re.search(
-                            r'(\w+\s*)' + join_tag, self.query_string.lower()
-                        ).group(1).strip() + '.' + key
-                    and_cond = 'AND'
-                    if is_first_cond:
-                        and_cond = ''
-                        is_first_cond = False
-                    self.query_string = (
-                        self.query_string.replace(
-                            ';', f' {and_cond} {key}={value};')
-                    )
-        # replace double qoutes with single quote
-        self.query_string = (
-            self.query_string.replace('"', '\'')
-        )
+    def check_query(self, dataset: Dataset):
+        # double quotes are accepted for text values
+        query_string = str(self.query_string or '').replace('"', '\'')
+        try:
+            self.query_string = (
+                secure_view_query(query_string, dataset.id) + ';'
+            )
+        except InvalidViewQuery as ex:
+            logger.error(f'Invalid query: {ex}')
+            return False
         return True
+
+    def check_add_view_permission(self, dataset: Dataset):
+        if not self.request.user.has_perm('dataset_add_view', dataset):
+            raise PermissionDenied(
+                'You are not allowed to add a view to this dataset'
+            )
+
+    def check_query_permission(self, dataset: Dataset):
+        """Allow users who can add a view or edit the query of a view."""
+        if get_objects_for_user(
+            self.request.user,
+            'edit_query_dataset_view',
+            klass=DatasetView.objects.filter(dataset=dataset),
+            accept_global_perms=False
+        ).exists():
+            return
+        self.check_add_view_permission(dataset)
 
 
 class DatasetViewBasePermission(UserPassesTestMixin):
@@ -479,7 +452,15 @@ class UpdateView(AzureAuthRequiredMixin,
             return Response(data={
                 'detail': 'Unable to update view in deprecated dataset',
             }, status=400)
+        dataset = get_object_or_404(
+            Dataset,
+            id=request.data.get('dataset_id')
+        )
+        if dataset.id != dataset_view.dataset_id:
+            self.check_add_view_permission(dataset)
         self.query_string = request.data.get('query_string', '')
+        if not self.check_query(dataset):
+            raise Http404('Query invalid')
         dataset_view.name = request.data.get('name', '')
         dataset_view.description = request.data.get('description', '')
         tags = request.data.get('tags', [])
@@ -490,17 +471,8 @@ class UpdateView(AzureAuthRequiredMixin,
                 if tag_name.strip():
                     dataset_view.tags.add(tag_name.strip())
 
-        dataset_view.dataset = Dataset.objects.get(
-            id=request.data.get('dataset_id')
-        )
+        dataset_view.dataset = dataset
         dataset_view.mode = request.data.get('mode', '')
-        self.extra_fields = {
-            'dataset_id': dataset_view.dataset.id
-        }
-        query_valid = self.check_query()
-        if not query_valid:
-            raise Http404('Query invalid')
-
         if self.query_string != dataset_view.query_string:
             dataset_view.query_string = self.query_string
             dataset_view = dataset_view.set_out_of_sync(
@@ -523,9 +495,11 @@ class CreateNewView(AzureAuthRequiredMixin,
     def post(self, request, **kwargs):
         name = request.data.get('name', '')
         description = request.data.get('description', '')
-        dataset = Dataset.objects.get(
+        dataset = get_object_or_404(
+            Dataset,
             id=request.data.get('dataset_id')
         )
+        self.check_add_view_permission(dataset)
         # check for deprecated dataset
         if not dataset.is_active:
             return Response(data={
@@ -533,10 +507,7 @@ class CreateNewView(AzureAuthRequiredMixin,
             }, status=400)
         mode = request.data.get('mode', '')
         self.query_string = request.data.get('query_string', '')
-        self.extra_fields = {
-            'dataset_id': dataset.id
-        }
-        query_valid = self.check_query()
+        query_valid = self.check_query(dataset)
         tags = request.data.get('tags', [])
         if not query_valid:
             raise Http404('Query invalid')
@@ -591,32 +562,22 @@ class QueryViewCheck(APIView, QueryStringCheck):
 
     def post(self, *args, **kwargs):
         self.query_string = self.request.data.get('query_string')
-        dataset = self.request.data.get('dataset', None)
-        dataset = Dataset.objects.get(
-            id=dataset
+        dataset = get_object_or_404(
+            Dataset,
+            id=self.request.data.get('dataset', None)
         )
-        self.extra_fields = {
-            'dataset_id': dataset.id
-        }
-        query_valid = self.check_query()
+        self.check_query_permission(dataset)
+        query_valid = self.check_query(dataset)
         if not query_valid:
             return Response(data={
                 'valid': False,
                 'total': 0
             })
 
-        cursor = connection.cursor()
-        total_count = 0
         try:
-            clean_query = self.query_string.replace(';', '')
-            sql = f'SELECT COUNT(*) FROM ({clean_query}) AS custom_view'
-            cursor.execute(sql)
-            total_count = cursor.fetchone()[0]
-            cursor.close()
-            connection.commit()
+            total_count = count_view_query(self.query_string, dataset.id)
         except Exception as ex: # noqa
-            print(ex)
-            connection.rollback()
+            logger.error(f'Failed to run query: {ex}')
             return Response(data={
                 'valid': False,
                 'total': 0
@@ -633,15 +594,13 @@ class QueryViewPreview(APIView, QueryStringCheck):
 
     def post(self, request, *args, **kwargs):
         self.query_string = self.request.data.get('query_string')
-        dataset = self.request.data.get('dataset', None)
         session = self.request.data.get('session', str(uuid.uuid4()))
-        dataset = Dataset.objects.get(
-            id=dataset
+        dataset = get_object_or_404(
+            Dataset,
+            id=self.request.data.get('dataset', None)
         )
-        self.extra_fields = {
-            'dataset_id': dataset.id
-        }
-        query_valid = self.check_query()
+        self.check_query_permission(dataset)
+        query_valid = self.check_query(dataset)
         if not query_valid:
             raise Http404('Query invalid')
 

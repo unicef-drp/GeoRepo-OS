@@ -70,6 +70,7 @@ INSTALLED_APPS = INSTALLED_APPS + (
 ALLOWED_EXECUTION_COMMANDS = (
     'supervisor',
     'prune_static_versions',
+    'check_view_queries',
 )
 
 EXPORT_FOLDER_OUTPUT = os.path.join(

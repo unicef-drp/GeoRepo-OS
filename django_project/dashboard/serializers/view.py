@@ -1,3 +1,4 @@
+import logging
 import re
 from django.conf import settings
 from rest_framework import serializers
@@ -5,7 +6,6 @@ from taggit.serializers import (
     TagListSerializerField,
     TaggitSerializer)
 from georepo.models import DatasetView, DatasetViewResource
-from django.db import connection
 from dashboard.models.entities_user_config import EntitiesUserConfig
 from georepo.utils.permission import (
     PermissionType,
@@ -17,6 +17,13 @@ from georepo.utils.dataset_view import (
 from georepo.utils.directory_helper import (
     convert_size
 )
+from georepo.utils.view_query import (
+    InvalidViewQuery,
+    count_view_query,
+    remove_dataset_filter
+)
+
+logger = logging.getLogger(__name__)
 
 
 def fetch_vector_tile_sync_status(obj: DatasetViewResource):
@@ -161,17 +168,11 @@ class DatasetViewDetailSerializer(TaggitSerializer,
         return 'static' if obj.is_static else 'dynamic'
 
     def get_total(self, obj: DatasetView):
-        cursor = connection.cursor()
-        total_count = 0
         try:
-            clean_query = obj.query_string.replace(';', '')
-            sql = f'SELECT COUNT(*) FROM ({clean_query}) AS custom_view'
-            cursor.execute(sql)
-            total_count = cursor.fetchone()[0]
-            cursor.close()
+            return count_view_query(obj.query_string, obj.dataset_id)
         except Exception as ex: # noqa
-            print(ex)
-        return total_count
+            logger.error(f'Failed to count entities in view {obj.id}: {ex}')
+        return 0
 
     def get_preview_session(self, obj: DatasetView):
         config = EntitiesUserConfig.objects.filter(
@@ -205,6 +206,11 @@ class DatasetViewDetailSerializer(TaggitSerializer,
     def get_query_string(self, obj: DatasetView):
         # remove dataset_id from original query_string
         query = obj.query_string if obj.query_string else ''
+        try:
+            return remove_dataset_filter(query, obj.dataset_id) + ';'
+        except InvalidViewQuery:
+            # still show a query that is no longer allowed, so it can be fixed
+            pass
         # dataset_id after where
         pattern = r'(gg\.)?dataset_id=[\d]+'
         query = re.sub(pattern, ' ', query, flags=re.IGNORECASE)

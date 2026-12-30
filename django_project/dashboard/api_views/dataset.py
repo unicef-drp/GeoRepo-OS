@@ -621,8 +621,29 @@ class GroupDatasetList(AzureAuthRequiredMixin, APIView):
     """
     permission_classes = [IsAuthenticated]
 
+    def get_datasets_to_edit_view(self, view_id, datasets):
+        """Return the dataset of the view and datasets it can be moved to."""
+        user = self.request.user
+        dataset_ids = set(get_dataset_to_add_datasetview(
+            user,
+            datasets.filter(is_active=True)
+        ).values_list('id', flat=True))
+        dataset_view = DatasetView.objects.filter(
+            id=view_id
+        ).first() if view_id.isdecimal() else None
+        if dataset_view and (
+            user.has_perm('edit_query_dataset_view', dataset_view) or
+            get_dataset_for_user(
+                user,
+                datasets.filter(id=dataset_view.dataset_id)
+            ).exists()
+        ):
+            dataset_ids.add(dataset_view.dataset_id)
+        return datasets.filter(id__in=dataset_ids)
+
     def get(self, request, *args, **kwargs):
         is_create_view = self.request.GET.get('create_view', False)
+        edit_view_id = self.request.GET.get('edit_view', None)
         datasets = Dataset.objects.all().order_by('created_at')
         if is_create_view:
             datasets = datasets.filter(
@@ -630,6 +651,11 @@ class GroupDatasetList(AzureAuthRequiredMixin, APIView):
             )
             datasets = get_dataset_to_add_datasetview(
                 self.request.user,
+                datasets
+            )
+        elif edit_view_id:
+            datasets = self.get_datasets_to_edit_view(
+                edit_view_id,
                 datasets
             )
         else:

@@ -57,7 +57,13 @@ const RESERVED_TAG_LIST = ['all_versions', 'latest', 'dataset', 'subset']
 
 const stripHtml = (text: string) => {
   const regex = /(<([^>]+)>)/gi
+  // the editor escapes the operators <, > and &
   return text.replace(regex, "").replaceAll('&nbsp;', ' ')
+    .replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
+}
+
+const escapeHtml = (text: string) => {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 }
 
 export interface TempQueryCreateInterface {
@@ -118,7 +124,7 @@ export default function ViewCreate(props: ViewCreateInterface) {
   useEffect(() => {
     if (datasets.length > 0 && props.tempData) {
       // if there is tmpQueryString, then it is from preview
-      setQuery(`<span class="keyword">${props.tempData.queryString}</span>`)
+      setQuery(`<span class="keyword">${escapeHtml(props.tempData.queryString)}</span>`)
       setName(props.tempData.name)
       setDescription(props.tempData.description)
       setDataset(props.tempData.dataset)
@@ -142,7 +148,7 @@ export default function ViewCreate(props: ViewCreateInterface) {
             if (view.query_string.includes('dataset_id')) {
               view.query_string = view.query_string.replace(/\sAND(.\w+)?.dataset_id[^\w.-]+[^\s]+/gi, '');
             }
-            setQuery(`<span class="keyword">${view.query_string}</span>`)
+            setQuery(`<span class="keyword">${escapeHtml(view.query_string)}</span>`)
           }
           setDataset(view.dataset)
           setDatasetUuid(view.dataset_uuid)
@@ -183,7 +189,7 @@ export default function ViewCreate(props: ViewCreateInterface) {
   useEffect(() => {
     let _query_params = 'create_view=true'
     if (searchParams.get('id')) {
-      _query_params = 'edit_view=true'
+      _query_params = `edit_view=${searchParams.get('id')}`
     }
     axios.get(`${datasetUrlList}?${_query_params}`).then(
       response => {

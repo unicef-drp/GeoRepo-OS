@@ -7,6 +7,8 @@ requests==2.28.1
 uwsgi==2.0.20
 django-webpack-loader==1.6.0
 psycopg2-binary==2.9.3
+# parse and validate the sql query of dataset views
+sqlglot==30.41.0
 # To fix collectstatic error in django 4.0
 git+https://github.com/PetrDlouhy/drf-yasg#egg=drf-yasg
 toml==0.10.2
