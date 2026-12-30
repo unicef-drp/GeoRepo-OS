@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import Q
 
+from guardian.shortcuts import assign_perm
 from rest_framework.test import APIRequestFactory, APIClient
 from core.settings.utils import absolute_path
 
@@ -1016,6 +1017,15 @@ class TestApiViews(TestCase):
         request.user = user
         create_new_view = CreateNewView.as_view()
         response = create_new_view(request)
+        self.assertEqual(response.status_code, 403)
+
+        assign_perm('dataset_add_view', user, dataset)
+        request = self.factory.post(
+            reverse('create-new-view'), post_data,
+            format='json'
+        )
+        request.user = user
+        response = create_new_view(request)
         self.assertEqual(response.status_code, 404)
 
         post_data = {
@@ -1430,6 +1440,38 @@ class TestApiViews(TestCase):
             DatasetView.SyncStatus.OUT_OF_SYNC
         )
         self.assertTrue(dataset_view.tags.all().filter(name='test').exists())
+
+    def test_move_view_to_another_dataset(self):
+        user = UserF.create()
+        dataset_view = DatasetViewF.create(created_by=user)
+        old_dataset = dataset_view.dataset
+        dataset = DatasetF.create()
+
+        def update_view():
+            request = self.factory.post(
+                reverse('update-view', kwargs={
+                    'id': str(dataset_view.id)
+                }), {
+                    'name': 'moved',
+                    'dataset_id': dataset.id,
+                    'query_string': 'SELECT * from geographicalentity'
+                },
+                format='json'
+            )
+            request.user = user
+            response = UpdateView.as_view()(
+                request, id=str(dataset_view.id))
+            dataset_view.refresh_from_db()
+            return response
+
+        self.assertEqual(update_view().status_code, 403)
+        self.assertEqual(dataset_view.dataset, old_dataset)
+        self.assertNotEqual(dataset_view.name, 'moved')
+        assign_perm('dataset_add_view', user, dataset)
+        self.assertEqual(update_view().status_code, 200)
+        self.assertEqual(dataset_view.dataset, dataset)
+        self.assertIn(
+            f'dataset_id = {dataset.id}', dataset_view.query_string)
 
     def test_detail_view(self):
         user = UserF.create(is_superuser=True)
