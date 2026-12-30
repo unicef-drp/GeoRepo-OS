@@ -7,6 +7,7 @@ from django.contrib.admin.widgets import AdminFileWidget
 from django.db.models.fields.files import FileField
 from django import forms
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.urls import path, re_path, reverse
 from django.http import (
     HttpResponseRedirect,
@@ -302,7 +303,8 @@ class TempUsageAdmin(admin.ModelAdmin):
     def get_urls(self):
         urls = super(TempUsageAdmin, self).get_urls()
         urls += [
-            re_path(r'^download-file/(?P<pk>\d+)$', self.download_file,
+            re_path(r'^download-file/(?P<pk>\d+)$',
+                    self.admin_site.admin_view(self.download_file),
                     name='dashboard_tempusage_download-file'),
         ]
         return urls
@@ -327,6 +329,8 @@ class TempUsageAdmin(admin.ModelAdmin):
 
     # add custom view function that downloads the file
     def download_file(self, request, pk):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
         # generate dynamic file content using object pk
         temp_usage = TempUsage.objects.get(id=pk)
         response = HttpResponse(temp_usage.report_file,
@@ -398,7 +402,15 @@ def delete_selected_logs_file(modeladmin, request, queryset):
     :type queryset: QuerySet
     """
     for instance in queryset:
-        if instance.path and os.path.exists(instance.path):
+        # rows can be created without model validation
+        if not instance.is_in_logs_directory:
+            modeladmin.message_user(
+                request,
+                f'Skipped {instance.path}: not in the logs directory.',
+                level=messages.ERROR
+            )
+            continue
+        if os.path.exists(instance.path):
             try:
                 os.remove(instance.path)
             except OSError:
@@ -429,15 +441,20 @@ class LogFileAdmin(admin.ModelAdmin):
         custom_urls = [
             re_path(
                 r'^download-log-file/(?P<pk>\d+)$',
-                self.download_log_file,
+                self.admin_site.admin_view(self.download_log_file),
                 name='dashboard_download_log_file'
             ),
         ]
         return custom_urls + urls
 
     def download_log_file(self, request, pk):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
         try:
             log_file = LogFile.objects.get(pk=pk)
+            # rows can be created without model validation
+            if not log_file.is_in_logs_directory:
+                raise Http404("Log file not found")
             file_path = log_file.path
             file_handle = open(file_path, 'rb')
 
@@ -450,6 +467,8 @@ class LogFileAdmin(admin.ModelAdmin):
                 f'attachment; filename="{log_file.filename()}"'
             )
             return response
+        except Http404:
+            raise
         except LogFile.DoesNotExist:
             raise Http404("Log file not found")
         except Exception as e:
@@ -509,13 +528,15 @@ class BlobExportRequestAdmin(admin.ModelAdmin):
         custom_urls = [
             re_path(
                 r'^download-blob-request-file/(?P<pk>\d+)$',
-                self.download_request_file,
+                self.admin_site.admin_view(self.download_request_file),
                 name='dashboard_download_blob_request_file'
             ),
         ]
         return custom_urls + urls
 
     def download_request_file(self, request, pk):
+        if not self.has_view_permission(request):
+            raise PermissionDenied
         try:
             request_file = BlobExportRequest.objects.get(id=pk)
             if settings.USE_AZURE and StorageContainerClient:
