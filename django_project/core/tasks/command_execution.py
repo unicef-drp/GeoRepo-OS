@@ -45,7 +45,7 @@ def execute_django_command(self, execution_id):
         execution.status = 'failed'
         execution.error_message = (
             f'Command "{execution.command_name}" is not allowed '
-            'to be executed.'
+            'to be executed with these arguments.'
         )
         execution.celery_task_id = self.request.id
         execution.started_at = None

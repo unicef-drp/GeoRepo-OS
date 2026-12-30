@@ -1,5 +1,8 @@
+import os
+
 from django.db import models
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.utils import timezone
 
 
@@ -76,6 +79,22 @@ class LogFile(models.Model):
     def filename(self):
         """Extracts the filename from the path."""
         return self.path.split('/')[-1]
+
+    @property
+    def is_in_logs_directory(self):
+        """Check that the path, with symlinks resolved, is a log path."""
+        logs_dir = os.path.realpath(settings.LOGS_DIRECTORY)
+        path = os.path.realpath(self.path)
+        return path.startswith(os.path.join(logs_dir, ''))
+
+    def clean(self):
+        """Validate that the path is inside LOGS_DIRECTORY."""
+        super().clean()
+        if self.path and not self.is_in_logs_directory:
+            raise ValidationError(
+                'The path must be inside the logs directory.',
+                code='path_not_allowed'
+            )
 
     def __str__(self):
         return self.filename()

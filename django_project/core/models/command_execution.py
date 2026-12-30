@@ -5,6 +5,8 @@ GeoRepo.
 .. note:: Models for tracking Django management command executions
 """
 
+import json
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
@@ -91,14 +93,41 @@ class CommandExecution(models.Model):
             )
         return f'{self.command_name} - {self.status}'
 
+    def clean(self):
+        """Validate the arguments of an allowed command.
+
+        :raises ValidationError: If the arguments are not allowed.
+        """
+        super().clean()
+        allowed_args = settings.ALLOWED_EXECUTION_COMMANDS.get(
+            self.command_name
+        )
+        # validate_command_name reports a command that is not allowed
+        if allowed_args is None or self.is_command_allowed:
+            return
+        raise ValidationError(
+            'These arguments are not allowed. Leave the keyword arguments '
+            'empty and use one of: %(allowed)s',
+            code='arguments_not_allowed',
+            params={
+                'allowed': ', '.join(json.dumps(args) for args in allowed_args)
+            }
+        )
+
     @property
     def is_command_allowed(self):
-        """Check whether the command is allowed to be executed.
+        """Check whether the command and its arguments can be executed.
 
-        :return: True if the command is in ALLOWED_EXECUTION_COMMANDS.
+        :return: True if both are listed in ALLOWED_EXECUTION_COMMANDS.
         :rtype: bool
         """
-        return self.command_name in settings.ALLOWED_EXECUTION_COMMANDS
+        allowed_args = settings.ALLOWED_EXECUTION_COMMANDS.get(
+            self.command_name, []
+        )
+        return (
+            not self.command_kwargs and
+            (self.command_args or []) in allowed_args
+        )
 
     @property
     def duration(self):

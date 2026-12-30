@@ -233,7 +233,8 @@ def message_command_not_allowed(modeladmin, request, execution):
         request,
         (
             f'Skipped execution {execution.id}: command '
-            f'"{execution.command_name}" is not allowed to be executed.'
+            f'"{execution.command_name}" is not allowed to be executed '
+            'with these arguments.'
         ),
         level='error',
     )
