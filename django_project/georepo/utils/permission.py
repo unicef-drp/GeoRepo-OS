@@ -2,6 +2,7 @@ import re
 from enum import Enum
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.core.exceptions import PermissionDenied
 from rest_framework.permissions import BasePermission
 from guardian.shortcuts import get_objects_for_user, assign_perm,\
     remove_perm
@@ -294,6 +295,35 @@ def get_external_view_permission_privacy_level(user_or_obj, dataset_view):
         ):
             return i
     return 0
+
+
+def get_dataset_read_level(user, dataset):
+    """
+    Get maximum privacy level that the user can read in dataset
+
+    :raises PermissionDenied: if user cannot read the dataset
+    """
+    privacy_level = get_view_permission_privacy_level(user, dataset)
+    if privacy_level <= 0:
+        raise PermissionDenied('No permission')
+    return privacy_level
+
+
+def get_view_read_level(user, dataset_view):
+    """
+    Get maximum privacy level that the user can read in dataset_view
+
+    :raises PermissionDenied: if user cannot read the view
+    """
+    privacy_level = get_view_permission_privacy_level(
+        user, dataset_view.dataset, dataset_view=dataset_view)
+    if (
+        privacy_level <= 0 or
+        privacy_level < dataset_view.min_privacy_level or
+        not check_user_has_view_permission(user, dataset_view, privacy_level)
+    ):
+        raise PermissionDenied('No permission')
+    return privacy_level
 
 
 def get_dataset_privacy_level_from_perms(permissions):

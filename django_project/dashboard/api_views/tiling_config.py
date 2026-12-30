@@ -1,3 +1,4 @@
+from django.core.exceptions import PermissionDenied
 from django.shortcuts import get_object_or_404
 from django.db.models.expressions import RawSQL
 from django.db.models import F, Q
@@ -26,12 +27,17 @@ from georepo.models.dataset_view_tile_config import (
 )
 from georepo.serializers.entity import SimpleGeographicalGeojsonSerializer
 from georepo.utils.custom_geo_functions import ForcePolygonCCW
+from georepo.utils.permission import (
+    get_dataset_read_level,
+    get_view_read_level
+)
 from dashboard.serializers.tiling_config import (
     TilingConfigSerializer,
     ViewTilingConfigSerializer
 )
 from dashboard.api_views.common import (
-    DatasetManagePermission
+    DatasetManagePermission,
+    can_manage_dataset
 )
 from georepo.tasks.dataset_view import (
     check_affected_views_from_tiling_config
@@ -123,7 +129,9 @@ class CountriesTilingConfigAPIView(AzureAuthRequiredMixin, APIView):
     def get_dataset_levels(self, dataset_uuid, adm0_id = None):
         dataset = get_object_or_404(Dataset, uuid=dataset_uuid)
         entities = GeographicalEntity.objects.filter(
-            dataset=dataset
+            dataset=dataset,
+            privacy_level__lte=get_dataset_read_level(
+                self.request.user, dataset)
         )
         return self.prepare_response(entities, adm0_id)
 
@@ -131,7 +139,9 @@ class CountriesTilingConfigAPIView(AzureAuthRequiredMixin, APIView):
         dataset_view = get_object_or_404(DatasetView, uuid=view_uuid)
         dataset = dataset_view.dataset
         entities = GeographicalEntity.objects.filter(
-            dataset=dataset
+            dataset=dataset,
+            privacy_level__lte=get_view_read_level(
+                self.request.user, dataset_view)
         )
         # raw_sql to view to select id
         raw_sql = (
@@ -189,7 +199,9 @@ class FetchGeoJsonPreview(AzureAuthRequiredMixin, APIView):
         dataset = get_object_or_404(Dataset, uuid=dataset_uuid)
         entities = GeographicalEntity.objects.filter(
             dataset=dataset,
-            level=level
+            level=level,
+            privacy_level__lte=get_dataset_read_level(
+                self.request.user, dataset)
         )
         return self.prepare_response(entities, adm0_id, level)
 
@@ -198,7 +210,9 @@ class FetchGeoJsonPreview(AzureAuthRequiredMixin, APIView):
         dataset = dataset_view.dataset
         entities = GeographicalEntity.objects.filter(
             dataset=dataset,
-            level=level
+            level=level,
+            privacy_level__lte=get_view_read_level(
+                self.request.user, dataset_view)
         )
         # raw_sql to view to select id
         raw_sql = (
@@ -230,6 +244,8 @@ class ApplyTilingConfigAPIView(AzureAuthRequiredMixin, APIView):
             Dataset,
             uuid=dataset_uuid
         )
+        if not can_manage_dataset(self.request.user, dataset):
+            raise PermissionDenied('No permission')
         DatasetTilingConfig.objects.filter(
             dataset=dataset
         ).delete()
@@ -270,6 +286,9 @@ class ApplyTilingConfigAPIView(AzureAuthRequiredMixin, APIView):
             DatasetView,
             uuid=dataset_view_uuid
         )
+        if not self.request.user.has_perm(
+                'edit_metadata_dataset_view', dataset_view):
+            raise PermissionDenied('No permission')
         DatasetViewTilingConfig.objects.filter(
             dataset_view=dataset_view
         ).delete()

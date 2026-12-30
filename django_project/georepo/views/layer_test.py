@@ -2,7 +2,9 @@ import random
 import time
 
 from django.contrib.auth.mixins import UserPassesTestMixin
+from django.core.exceptions import PermissionDenied
 from django.db.models.expressions import RawSQL
+from django.http import Http404
 from django.views.generic import TemplateView
 from django.conf import settings
 from core.models.token_detail import ApiKey
@@ -18,6 +20,7 @@ from georepo.models.dataset_view_tile_config import (
     ViewAdminLevelTilingConfig
 )
 from georepo.utils.dataset_view import get_max_zoom_level
+from georepo.utils.permission import get_view_read_level
 
 
 def get_view_zoom_level(level: int, dataset_view: DatasetView):
@@ -67,9 +70,32 @@ class LayerTestView(UserPassesTestMixin, TemplateView):
         resource_id = 0
         try:
             resource_id = int(resource_id_any)
-        except ValueError:
+        except (TypeError, ValueError):
             pass
         return resource_id
+
+    def get_view_resource(self, resource_id):
+        """
+        Get view resource that the user can access
+
+        Always raise the same 404, so resource ids cannot be probed
+        """
+        resource = DatasetViewResource.objects.select_related(
+            'dataset_view__dataset__module'
+        ).filter(id=resource_id, dataset_view__isnull=False).first()
+        if resource is None:
+            raise Http404('Resource is not found')
+        module = resource.dataset_view.dataset.module
+        if module and not module.is_active:
+            raise Http404('Resource is not found')
+        try:
+            privacy_level = get_view_read_level(
+                self.request.user, resource.dataset_view)
+        except PermissionDenied:
+            raise Http404('Resource is not found')
+        if resource.privacy_level > privacy_level:
+            raise Http404('Resource is not found')
+        return resource
 
     def get_context_data(self, **kwargs):
         ctx = super(LayerTestView, self).get_context_data(**kwargs)
@@ -81,9 +107,7 @@ class LayerTestView(UserPassesTestMixin, TemplateView):
         if not dataset_view_resource:
             ctx['page_error'] = 'Please enter valid resource id!'
             return ctx
-        dataset_view_resource = DatasetViewResource.objects.get(
-            id=dataset_view_resource
-        )
+        dataset_view_resource = self.get_view_resource(dataset_view_resource)
         ctx['vector_tiles_path'] = (
             '/layer_tiles/{name}/{{z}}/{{x}}/{{y}}?t={time}'.format(
                 name=dataset_view_resource.uuid,

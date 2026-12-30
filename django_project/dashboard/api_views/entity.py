@@ -31,7 +31,9 @@ from georepo.tasks.dataset_view import check_affected_dataset_views
 from georepo.utils.permission import (
     EXTERNAL_READ_VIEW_PERMISSION_LIST,
     get_view_permission_privacy_level,
-    get_external_view_permission_privacy_level
+    get_external_view_permission_privacy_level,
+    get_dataset_read_level,
+    get_view_read_level
 )
 from dashboard.serializers.entity import (
     EntityConceptUCodeSerializer,
@@ -568,10 +570,12 @@ class CountrySearchAPI(APIView):
     permission_classes = [IsAuthenticated]
 
     def _search_in_dataset(self, request):
-        dataset_id = request.GET.get('dataset_id', 0)
+        dataset = get_object_or_404(
+            Dataset, id=get_int_param(request, 'dataset_id'))
         search_text = request.GET.get('search_text', '')
         return GeographicalEntity.objects.filter(
-            dataset_id=dataset_id,
+            dataset=dataset,
+            privacy_level__lte=get_dataset_read_level(request.user, dataset),
             level=0,
             label__icontains=search_text
         ).order_by('label')
@@ -587,6 +591,7 @@ class CountrySearchAPI(APIView):
         entities = GeographicalEntity.objects.filter(
             is_approved=True,
             dataset=view.dataset,
+            privacy_level__lte=get_view_read_level(request.user, view),
             level=0,
             label__icontains=search_text
         ).order_by('label')
@@ -600,7 +605,10 @@ class CountrySearchAPI(APIView):
     def _search_in_upload_session(self, request):
         session_id = request.GET.get('session_id', 0)
         search_text = request.GET.get('search_text', '')
-        upload_session = get_object_or_404(LayerUploadSession, id=session_id)
+        upload_session = get_object_or_404(
+            LayerUploadSession.get_upload_session_for_user(request.user),
+            id=session_id
+        )
         entity_uploads = (
             EntityUploadStatus.objects.select_related(
                 'revised_geographical_entity',

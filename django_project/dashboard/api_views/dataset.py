@@ -9,6 +9,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.db import connection
 from django.db.models import Q
+from django.db.models.expressions import RawSQL
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -66,6 +67,8 @@ from dashboard.tools.admin_level_names import (
 from georepo.utils.permission import (
     get_dataset_for_user,
     get_view_permission_privacy_level,
+    get_dataset_read_level,
+    get_view_read_level,
     get_dataset_to_add_datasetview,
     READ_DATASET_PERMISSION_LIST,
     WRITE_DATASET_PERMISSION_LIST,
@@ -370,10 +373,25 @@ class DatasetEntityDetail(AzureAuthRequiredMixin,
     permission_classes = [IsAuthenticated]
 
     def get(self, *args, **kwargs):
-        geo_id = kwargs.get('entity_id')
+        dataset = get_object_or_404(Dataset, id=kwargs.get('id'))
+        entities = GeographicalEntity.objects.filter(dataset=dataset)
+        view_uuid = self.request.GET.get('view_uuid', None)
+        if view_uuid:
+            dataset_view = get_object_or_404(
+                DatasetView, uuid=view_uuid, dataset=dataset)
+            privacy_level = get_view_read_level(
+                self.request.user, dataset_view)
+            raw_sql = (
+                'SELECT id from "{}"'
+            ).format(str(dataset_view.uuid))
+            entities = entities.filter(id__in=RawSQL(raw_sql, []))
+        else:
+            privacy_level = get_dataset_read_level(
+                self.request.user, dataset)
         entity = get_object_or_404(
-            GeographicalEntity,
-            id=geo_id
+            entities,
+            id=kwargs.get('entity_id'),
+            privacy_level__lte=privacy_level
         )
         data = {
             'bbox': entity.geometry.extent,
@@ -548,6 +566,12 @@ class DatasetMVTTilesPreviewTilingConfig(DatasetMVTTiles):
                 dataset = dataset_view.dataset
         if dataset is None and dataset_view is None:
             raise Http404()
+        if dataset_view:
+            privacy_level = get_view_read_level(
+                self.request.user, dataset_view)
+        else:
+            privacy_level = get_dataset_read_level(
+                self.request.user, dataset)
         sql, query_values = (
             generate_entity_query_map_for_temp(
                 session,
@@ -555,6 +579,7 @@ class DatasetMVTTilesPreviewTilingConfig(DatasetMVTTiles):
                 kwargs.get('z'),
                 kwargs.get('x'),
                 kwargs.get('y'),
+                privacy_level=privacy_level,
                 dataset_view=dataset_view
             )
         )

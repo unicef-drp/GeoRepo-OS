@@ -14,6 +14,18 @@ from dashboard.models.entity_upload import EntityUploadStatus
 from dashboard.models.privacy_level import PrivacyLevel
 
 
+def can_manage_dataset(user, dataset):
+    """Check whether user has all manage permissions of the dataset."""
+    permissions = (
+        set(MANAGE_DATASET_PERMISSION_LIST) -
+        set(WRITE_DATASET_PERMISSION_LIST) -
+        set(READ_DATASET_PERMISSION_LIST)
+    )
+    return all(
+        user.has_perm(permission, dataset) for permission in permissions
+    )
+
+
 class DatasetReadPermission(UserPassesTestMixin):
 
     def get_dataset_privacy_level(self, dataset, dataset_view=None):
@@ -61,7 +73,8 @@ class DatasetReadPermission(UserPassesTestMixin):
         if view_uuid:
             dataset_view = get_object_or_404(
                 DatasetView,
-                uuid=view_uuid
+                uuid=view_uuid,
+                dataset=dataset
             )
         privacy_level = self.get_dataset_privacy_level(dataset, dataset_view)
         return privacy_level > 0
@@ -102,17 +115,7 @@ class DatasetManagePermission(UserPassesTestMixin):
             )
         if dataset is None:
             raise Http404('Dataset is not found')
-        permissions = list(
-            set(MANAGE_DATASET_PERMISSION_LIST) -
-            set(WRITE_DATASET_PERMISSION_LIST) -
-            set(READ_DATASET_PERMISSION_LIST)
-        )
-        has_all_perms = True
-        for permission in permissions:
-            if not self.request.user.has_perm(permission, dataset):
-                has_all_perms = False
-                break
-        return has_all_perms
+        return can_manage_dataset(self.request.user, dataset)
 
 
 class DatasetWritePermission(UserPassesTestMixin):
