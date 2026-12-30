@@ -1476,8 +1476,9 @@ class EntityGeometryFuzzySearch(EntitySearchBase):
                 subquery_sql + 'AND ' + ' AND '.join(conditions)
             )
         query = (
+            # the conditions are fixed text, values are parameters
             'SELECT search.id, search.label, search.uuid_revision,'
-            'search.type_id, '
+            'search.type_id, '  # nosec B608
             'search.level, search.dataset_id, search.country, '
             'search.similarity '
             'FROM (' +
@@ -4089,11 +4090,12 @@ class FindEntityByUCode(APILoggingMixin, APIView):
             entity_qs = entity_qs.filter(dataset=dataset)
         if dataset_view:
             raw_sql = (
-                'SELECT id from "{}"'
+                # only the UUID of the view is inserted
+                'SELECT id from "{}"'  # nosec B608
             ).format(str(dataset_view.uuid))
             entity_qs = entity_qs.filter(
                 dataset=dataset_view.dataset,
-                id__in=RawSQL(raw_sql, [])
+                id__in=RawSQL(raw_sql, [])  # nosec B611
             )
 
         if max_privacy_level > 0:

@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
 from azure.core.exceptions import ResourceNotFoundError
 from georepo.utils.azure_blob_storage import StorageContainerClient
+from georepo.utils.url_helper import validate_tile_params
 
 
 class TileAPIView(APIView):
@@ -76,8 +77,10 @@ class TileAPIView(APIView):
                 intersects_param=f'TileBBox({z}, {x}, {y}, 4326)'
             )
             fsql = (
+                # the query is built by dataset_view_sql_query, which escapes
+                # the labels, and z, x, y are integers
                 '(SELECT ST_AsMVT(q,\'{mvt_name}\',4096,\'geometry\',\'id\') '
-                'AS data '
+                'AS data '  # nosec B608
                 'FROM ({query}) AS q)'
             ).format(
                 mvt_name=f'Level-{level}',
@@ -132,6 +135,7 @@ class TileAPIView(APIView):
         return None
 
     def get(self, *args, **kwargs):
+        validate_tile_params(kwargs)
         resource_uuid = kwargs.get('resource', None)
         z = kwargs.get('z')
         x = kwargs.get('x')

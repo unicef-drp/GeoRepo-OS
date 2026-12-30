@@ -591,10 +591,11 @@ class CountrySearchAPI(APIView):
             label__icontains=search_text
         ).order_by('label')
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(view.uuid))
         return entities.filter(
-            id__in=RawSQL(raw_sql, [])
+            id__in=RawSQL(raw_sql, [])  # nosec B611
         )
 
     def _search_in_upload_session(self, request):

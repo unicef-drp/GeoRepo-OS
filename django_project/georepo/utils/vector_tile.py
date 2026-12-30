@@ -64,7 +64,8 @@ def dataset_view_sql_query(dataset_view: DatasetView, level,
     ).format(bbox_param=bbox_param)
     # raw_sql to view to select id
     raw_sql = (
-        'SELECT id from "{}" where level={}'
+        # only the UUID of the view and the level are inserted
+        'SELECT id from "{}" where level={}'  # nosec B608
     ).format(str(dataset_view.uuid), level)
     # find IdType that the dataset has
     # retrieve all ids in current dataset
@@ -75,7 +76,7 @@ def dataset_view_sql_query(dataset_view: DatasetView, level,
         geographical_entity__privacy_level__lte=privacy_level
     )
     ids = ids.filter(
-        geographical_entity__id__in=RawSQL(raw_sql, [])
+        geographical_entity__id__in=RawSQL(raw_sql, [])  # nosec B611
     )
     ids = ids.order_by('code').values(
         'code__id', 'code__name', 'default'
@@ -103,7 +104,7 @@ def dataset_view_sql_query(dataset_view: DatasetView, level,
         geographical_entity__privacy_level__lte=privacy_level
     )
     names = names.filter(
-        geographical_entity__id__in=RawSQL(raw_sql, [])
+        geographical_entity__id__in=RawSQL(raw_sql, [])  # nosec B611
     )
     # get max idx in the names
     names_max_idx = names.aggregate(
@@ -236,10 +237,11 @@ def create_view_configuration_files(
     )
     # raw_sql to view to select id
     raw_sql = (
-        'SELECT id from "{}"'
+        # only the UUID of the view is inserted
+        'SELECT id from "{}"'  # nosec B608
     ).format(str(view_resource.dataset_view.uuid))
     entities = entities.filter(
-        id__in=RawSQL(raw_sql, [])
+        id__in=RawSQL(raw_sql, [])  # nosec B611
     )
     entity_levels = entities.order_by('level').values_list(
         'level',

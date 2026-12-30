@@ -109,10 +109,11 @@ def do_search_id(request_object: Dataset | DatasetView,
     # filter by view if applicable
     if isinstance(request_object, DatasetView):
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(request_object.uuid))
         entities = entities.filter(
-            id__in=RawSQL(raw_sql, [])
+            id__in=RawSQL(raw_sql, [])  # nosec B611
         )
 
     entities, values, max_level, ids, names_max_idx = (

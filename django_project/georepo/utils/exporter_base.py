@@ -158,10 +158,11 @@ class ResourceExporterBase(object):
         raw_sql = None
         if self.dataset_view:
             raw_sql = (
-                'SELECT id from "{}"'
+                # only the UUID of the view is inserted
+                'SELECT id from "{}"'  # nosec B608
             ).format(str(self.dataset_view.uuid))
             entities = entities.filter(
-                id__in=RawSQL(raw_sql, [])
+                id__in=RawSQL(raw_sql, [])  # nosec B611
             )
 
         entities = entities.annotate(
@@ -489,7 +490,8 @@ class ResourceExporterBase(object):
         raw_sql = None
         if self.dataset_view:
             raw_sql = (
-                'SELECT id from "{}"'
+                # only the UUID of the view is inserted
+                'SELECT id from "{}"'  # nosec B608
             ).format(str(self.dataset_view.uuid))
         # retrieve all ids in current dataset
         ids = EntityId.objects.filter(
@@ -499,7 +501,7 @@ class ResourceExporterBase(object):
         )
         if raw_sql:
             ids = ids.filter(
-                geographical_entity__id__in=RawSQL(raw_sql, [])
+                geographical_entity__id__in=RawSQL(raw_sql, [])  # nosec B611
             )
         ids = ids.order_by('code').values(
             'code__id', 'code__name', 'default'
@@ -522,7 +524,7 @@ class ResourceExporterBase(object):
         )
         if raw_sql:
             names = names.filter(
-                geographical_entity__id__in=RawSQL(raw_sql, [])
+                geographical_entity__id__in=RawSQL(raw_sql, [])  # nosec B611
             )
         # get max idx in the names
         names_max_idx = names.aggregate(
@@ -857,7 +859,9 @@ class DatasetViewExporterBase(ResourceExporterBase):
             with connection.cursor() as cursor:
                 sql_view = str(self.dataset_view.uuid)
                 cursor.execute(
-                    f'SELECT ST_Extent(geometry) as bextent FROM "{sql_view}"'
+                    # only the UUID of the view is inserted
+                    'SELECT ST_Extent(geometry) as bextent '  # nosec B608
+                    f'FROM "{sql_view}"'
                 )
                 extent = cursor.fetchone()
                 if extent:

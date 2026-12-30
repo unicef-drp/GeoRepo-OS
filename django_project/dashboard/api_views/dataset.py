@@ -395,8 +395,10 @@ class DatasetMVTTiles(APIView):
         tile = []
         with connection.cursor() as cursor:
             raw_sql = (
+                # the query is built by generate_entity_query_map, which
+                # validates custom queries, values are parameters
                 'SELECT ST_AsMVT(tile.*, \'level_\' || tile.level, '
-                '4096, \'geom\', \'id\') '
+                '4096, \'geom\', \'id\') '  # nosec B608
                 'FROM ('
                 f'{sql}'
                 ') AS tile '
