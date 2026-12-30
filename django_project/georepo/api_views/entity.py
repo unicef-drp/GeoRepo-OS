@@ -1093,6 +1093,8 @@ class EntitySearchBase(ApiCache, DatasetDetailCheckPermission, APISortBase):
             ).filter(
                 sanitized_label__iexact=entity_type.lower()
             ).first()
+            if entity_type is None:
+                return self.generate_response(None)
 
         entities = GeographicalEntity.objects.filter(
             dataset=dataset,

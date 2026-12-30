@@ -226,6 +226,41 @@ class TestApiEntity(EntityResponseChecker, TestCase):
         self.assertTrue(response.has_header('page_size'))
         self.assertTrue(response.has_header('total_page'))
 
+    def test_get_entity_list_unknown_type(self):
+        dataset, geo, parent = self._create_data_for_entity_list()
+        scheme = versioning.NamespaceVersioning
+        cases = [
+            (EntityList, 'v1:search-entity-by-type', {}),
+            (
+                EntityListByUCode,
+                'v1:search-entity-by-type-and-ucode',
+                {'ucode': f'{parent.unique_code}_V1'}
+            )
+        ]
+        for view_class, url_name, extra_kwargs in cases:
+            kwargs = {
+                'uuid': dataset.uuid,
+                'entity_type': 'unknown_type',
+                **extra_kwargs
+            }
+            view = view_class.as_view(versioning_class=scheme)
+            for output_format in ['json', 'geojson']:
+                with self.subTest(url=url_name, format=output_format):
+                    request = self.factory.get(
+                        reverse(url_name, kwargs=kwargs),
+                        {'format': output_format}
+                    )
+                    request.resolver_match = FakeResolverMatchV1
+                    request.user = self.superuser
+                    response = view(request, **kwargs)
+                    self.assertEqual(response.status_code, 200)
+                    if output_format == 'geojson':
+                        self.assertEqual(response.data['features'], [])
+                        self.assertEqual(response['count'], '0')
+                    else:
+                        self.assertEqual(response.data['results'], [])
+                        self.assertEqual(response.data['count'], 0)
+
     def test_get_entity_list_by_admin_level(self):
         dataset, geo, parent = self._create_data_for_entity_list()
         kwargs = {
