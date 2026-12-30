@@ -1,4 +1,5 @@
 """Core admin."""
+from django import forms
 from django.contrib import admin
 from django.conf import settings
 from django.db.models import Count
@@ -217,6 +218,26 @@ class APIRequestLogAdmin(BaseAPIRequestLogAdmin):
         )
 
 
+def message_command_not_allowed(modeladmin, request, execution):
+    """Tell the user that an execution is skipped by an admin action.
+
+    :param modeladmin: The current ModelAdmin instance.
+    :type modeladmin: admin.ModelAdmin
+    :param request: The current HTTP request.
+    :type request: HttpRequest
+    :param execution: The skipped execution.
+    :type execution: CommandExecution
+    """
+    modeladmin.message_user(
+        request,
+        (
+            f'Skipped execution {execution.id}: command '
+            f'"{execution.command_name}" is not allowed to be executed.'
+        ),
+        level='error',
+    )
+
+
 @admin.action(description='Duplicate selected command executions')
 def duplicate_command_executions(modeladmin, request, queryset):
     """Duplicate command executions with execution state reset to pending.
@@ -229,6 +250,10 @@ def duplicate_command_executions(modeladmin, request, queryset):
     :type queryset: QuerySet
     """
     for execution in queryset:
+        if not execution.is_command_allowed:
+            message_command_not_allowed(modeladmin, request, execution)
+            continue
+
         CommandExecution.objects.create(
             command_name=execution.command_name,
             command_args=execution.command_args,
@@ -258,6 +283,10 @@ def rerun_command_executions(modeladmin, request, queryset):
     :type queryset: QuerySet
     """
     for execution in queryset:
+        if not execution.is_command_allowed:
+            message_command_not_allowed(modeladmin, request, execution)
+            continue
+
         # Execute the command as background task
         execute_django_command.delay(execution_id=execution.id)
 
@@ -271,8 +300,31 @@ def rerun_command_executions(modeladmin, request, queryset):
         )
 
 
+def get_command_choices():
+    """Return the allowed commands as form choices, starting with a blank.
+
+    :return: List of value and label pairs.
+    :rtype: list
+    """
+    return [('', '---------')] + [
+        (name, name) for name in settings.ALLOWED_EXECUTION_COMMANDS
+    ]
+
+
+class CommandExecutionForm(forms.ModelForm):
+    """Form that limits the command name to the allowed commands."""
+
+    command_name = forms.ChoiceField(choices=get_command_choices)
+
+    class Meta:  # noqa: D106
+        model = CommandExecution
+        fields = '__all__'
+
+
 class CommandExecutionAdmin(admin.ModelAdmin):
     """Admin class for CommandExecution model."""
+
+    form = CommandExecutionForm
 
     list_display = [
         'id',
