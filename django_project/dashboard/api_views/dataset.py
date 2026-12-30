@@ -382,9 +382,12 @@ class DatasetEntityDetail(AzureAuthRequiredMixin,
             privacy_level = get_view_read_level(
                 self.request.user, dataset_view)
             raw_sql = (
-                'SELECT id from "{}"'
+                # only the UUID of the view is inserted
+                'SELECT id from "{}"'  # nosec B608
             ).format(str(dataset_view.uuid))
-            entities = entities.filter(id__in=RawSQL(raw_sql, []))
+            entities = entities.filter(
+                id__in=RawSQL(raw_sql, [])  # nosec B611
+            )
         else:
             privacy_level = get_dataset_read_level(
                 self.request.user, dataset)
