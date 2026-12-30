@@ -8,14 +8,18 @@ repository!
 
 import os  # noqa
 
+import ast
+
 from django.utils.translation import gettext_lazy as _
 
 from .contrib import *  # noqa
 from .utils import code_release_version, code_commit_release_version
 
 ALLOWED_HOSTS = ['*']
-ADMINS = (
-    ('Dimas Ciputra', 'dimas@kartoza.com'),
+# People who receive error emails, as a list of (name, email).
+# Use [] to send none.
+ADMINS = ast.literal_eval(
+    os.environ.get('ADMINS') or "[('danang', 'danang@kartoza.com')]"
 )
 DATABASES = {
     'default': {

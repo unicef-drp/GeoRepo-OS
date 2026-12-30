@@ -46,14 +46,30 @@ LOGGING = {
                       '%(thread)d %(message)s'
         },
     },
+    'filters': {
+        'require_debug_false': {
+            '()': 'django.utils.log.RequireDebugFalse',
+        },
+    },
     'handlers': {
         'console': {
             'level': 'DEBUG',
             'class': 'logging.StreamHandler',
             'formatter': 'verbose'
         },
+        # emails ADMINS without the traceback, which goes to the console
+        'mail_admins': {
+            'level': 'ERROR',
+            'filters': ['require_debug_false'],
+            'class': 'core.utils.log.BriefAdminEmailHandler',
+        },
     },
     'loggers': {
+        # replaces the default handlers, still propagates to root
+        'django': {
+            'level': 'INFO',
+            'handlers': ['mail_admins'],
+        },
         'django.db.backends': {
             'level': 'ERROR',
             'handlers': ['console'],

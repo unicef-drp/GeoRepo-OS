@@ -1,5 +1,6 @@
 """Core admin."""
 from django import forms
+from django.apps import apps
 from django.contrib import admin
 from django.conf import settings
 from django.db.models import Count
@@ -430,3 +431,6 @@ admin.site.unregister(AuthToken)
 admin.site.register(ApiKey, APIKeyAdmin)
 admin.site.register(APIRequestLog, APIRequestLogAdmin)
 admin.site.register(CommandExecution, CommandExecutionAdmin)
+
+if apps.is_installed('easyaudit'):
+    import core.audit_admin  # noqa: F401
