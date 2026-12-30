@@ -26,6 +26,10 @@ from georepo.utils.azure_blob_storage import (
     get_tegola_cache_config
 )
 from georepo.utils.tile_configs import get_view_tiling_configs
+from georepo.utils.sql_escape import (
+    quote_template_identifier,
+    quote_template_literal
+)
 
 
 logger = logging.getLogger(__name__)
@@ -83,7 +87,8 @@ def dataset_view_sql_query(dataset_view: DatasetView, level,
         code_name = id['code__name']
         join_name = f'id_{code_id}'
         id_field_select.append(
-            f'{join_name}.value as "{code_name}"'
+            f'{join_name}.value as '
+            f'{quote_template_identifier(code_name)}'
         )
         id_field_left_joins.append(
             f'LEFT JOIN georepo_entityid {join_name} ON '
@@ -121,13 +126,15 @@ def dataset_view_sql_query(dataset_view: DatasetView, level,
                 if label:
                     label_join_name = f'{join_name}_{label_idx}'
                     name_field_select.append(
-                        f'{label_join_name}.name as "{label}"'
+                        f'{label_join_name}.name as '
+                        f'{quote_template_identifier(label)}'
                     )
                     name_field_left_joins.append(
                         f'LEFT JOIN georepo_entityname {label_join_name} ON '
                         f'{label_join_name}.geographical_entity_id=gg.id AND '
                         f'{label_join_name}.idx={name_idx} AND '
-                        f'{label_join_name}.label=\'{label}\''
+                        f'{label_join_name}.label='
+                        f'{quote_template_literal(label)}'
                     )
                 elif not has_empty:
                     has_empty = True
