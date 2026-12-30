@@ -43,6 +43,18 @@ AVAILABLE_ROLES = ['Admin', 'Creator', 'Viewer']
 OBJECT_TYPES = ['module', 'dataset', 'datasetview']
 
 
+class IsSuperUserOrSelf(IsAuthenticated):
+    """Allow superusers, or the user whose id is in the URL."""
+
+    def has_permission(self, request, view):
+        if not super().has_permission(request, view):
+            return False
+        if request.user.is_superuser:
+            return True
+        user_id = view.kwargs.get('id')
+        return user_id is not None and int(user_id) == request.user.id
+
+
 class UserList(APIView):
     permission_classes = [IsSuperUser]
 
@@ -87,7 +99,13 @@ class UserList(APIView):
 
 
 class UserDetail(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsSuperUserOrSelf]
+
+    def get_permissions(self):
+        # POST is also routed with an id, where the self rule must not apply
+        if self.request.method == 'POST':
+            return [IsSuperUser()]
+        return super().get_permissions()
 
     def get_current_role(self, user):
         role = (
@@ -116,16 +134,33 @@ class UserDetail(APIView):
             'last_login': user.last_login
         })
 
+    def update_own_profile(self, request, user):
+        # the profile page sends role and is_active along with the name
+        role = self.get_current_role(user)
+        if (
+            request.data.get('role', role) != role or
+            request.data.get('is_active', user.is_active) != user.is_active
+        ):
+            return HttpResponseBadRequest(
+                'You are not allowed to change your own role or status!'
+            )
+        first_name = request.data.get('first_name', None)
+        last_name = request.data.get('last_name', None)
+        if first_name is not None:
+            user.first_name = first_name
+        if last_name is not None:
+            user.last_name = last_name
+        user.save()
+        return Response(status=201)
+
     def put(self, request, *args, **kwargs):
         user_id = kwargs.get('id')
         user = get_object_or_404(
             User,
             id=user_id
         )
-        if user_id == request.user.id:
-            return HttpResponseBadRequest(
-                'You are not allowed to change yourself!'
-            )
+        if user.id == request.user.id:
+            return self.update_own_profile(request, user)
         role = request.data.get('role')
         first_name = request.data.get('first_name', None)
         last_name = request.data.get('last_name', None)
@@ -201,7 +236,7 @@ class UserDetail(APIView):
 
 
 class UserPermissionDetail(APIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsSuperUserOrSelf]
 
     def get_modules(self, user):
         modules = Module.objects.all()
