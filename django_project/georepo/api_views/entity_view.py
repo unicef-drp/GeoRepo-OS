@@ -154,18 +154,20 @@ class DatasetViewSearchBase(object):
             # raw_sql to view to select id
             admin_level_param = self.get_admin_level_param()
             raw_sql = (
-                'SELECT id from "{}"'
+                # only the UUID of the view is inserted
+                'SELECT id from "{}"'  # nosec B608
             ).format(str(self.kwargs.get('uuid')))
             if admin_level_param is not None:
                 raw_sql = (
+                    # the URL only allows digits as the admin level
                     'SELECT id from "{view}" where level={admin_level}'
-                ).format(
+                ).format(  # nosec B608
                     view=str(self.kwargs.get('uuid')),
                     admin_level=admin_level_param
                 )
             # Query existing entities with uuids found in views
             entities = entities.filter(
-                id__in=RawSQL(raw_sql, [])
+                id__in=RawSQL(raw_sql, [])  # nosec B611
             )
         return super(DatasetViewSearchBase, self).generate_response(
             entities, context)
@@ -1395,7 +1397,8 @@ class ViewFindEntityGeometryFuzzySearch(
             max_privacy_level
         ]
         subquery_sql = (
-            'SELECT gg.*, parent_0.label as country, '
+            # only the UUID of the view is inserted
+            'SELECT gg.*, parent_0.label as country, '  # nosec B608
             'ST_HausdorffDistance(gg.geometry, %s) '
             'AS similarity '
             'FROM "{}" gg '
@@ -1417,8 +1420,9 @@ class ViewFindEntityGeometryFuzzySearch(
                 subquery_sql + 'AND ' + ' AND '.join(conditions)
             )
         query = (
+            # the conditions are fixed text, values are parameters
             'SELECT search.id, search.label, search.uuid_revision,'
-            'search.type_id, '
+            'search.type_id, '  # nosec B608
             'search.level, search.dataset_id, search.country, '
             'search.similarity '
             'FROM (' +
@@ -1590,7 +1594,8 @@ class ViewEntityBoundingBox(
         )
         # raw_sql to view to select id
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(dataset_view.uuid))
         req_label = kwargs.get('id_type', '').lower()
         req_id = kwargs.get('id', '')
@@ -1603,7 +1608,7 @@ class ViewEntityBoundingBox(
             )
             # Query existing entity with uuids found in views
             entity = entity.filter(
-                id__in=RawSQL(raw_sql, [])
+                id__in=RawSQL(raw_sql, [])  # nosec B611
             )
             if req_label == UUID_ENTITY_ID:
                 uuid_val = get_uuid_value(req_id)
@@ -1650,7 +1655,7 @@ class ViewEntityBoundingBox(
             )
             # Query existing entity with uuids found in views
             entity_id = entity_id.filter(
-                geographical_entity__id__in=RawSQL(raw_sql, [])
+                geographical_entity__id__in=RawSQL(raw_sql, [])  # nosec B611
             )
             entity_id = entity_id.select_related(
                 'geographical_entity'
@@ -1703,7 +1708,8 @@ class ViewEntityListBoundingBox(
         )
         # raw_sql to view to select id
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(dataset_view.uuid))
 
         entities = GeographicalEntity.objects.filter(
@@ -1712,7 +1718,7 @@ class ViewEntityListBoundingBox(
             privacy_level__lte=max_privacy_level
         )
         entities = entities.filter(
-            id__in=RawSQL(raw_sql, [])
+            id__in=RawSQL(raw_sql, [])  # nosec B611
         )
         return entities
 
@@ -1922,7 +1928,8 @@ class ViewEntityContainmentCheck(EntityContainmentCheck,
             spatial_params = 'ST_DWithin(%s, gg.geometry, %s)'
             query_values.append(dwithin_distance)
         view_sql = (
-            'gg.id IN (SELECT id from "{}") AND '
+            # only the UUID of the view is inserted
+            'gg.id IN (SELECT id from "{}") AND '  # nosec B608
         ).format(str(dataset_view.uuid))
         query = (
             query +
@@ -1964,11 +1971,12 @@ class ViewEntityContainmentCheck(EntityContainmentCheck,
         ).order_by('id')
         # raw_sql to view to select id
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(dataset_view.uuid))
         # Query existing entities with uuids found in views
         entities = entities.filter(
-            id__in=RawSQL(raw_sql, [])
+            id__in=RawSQL(raw_sql, [])  # nosec B611
         )
         if isinstance(id_type, IdType):
             annotations = {
@@ -2001,7 +2009,8 @@ class ViewEntityContainmentCheck(EntityContainmentCheck,
             if not key or not entity_id:
                 continue
             count_child_sql = (
-                'SELECT count(*) '
+                # only the UUID of the view is inserted
+                'SELECT count(*) '  # nosec B608
                 'FROM "{}" gg '
                 'INNER JOIN georepo_geographicalentity parent '
                 '  ON parent.id=gg.parent_id '
@@ -2190,7 +2199,8 @@ class ViewEntityTraverseHierarchyByUCode(
         # raw_sql to view to select id
         dataset_view_uuid = kwargs.get('view_uuid', None)
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(dataset_view_uuid))
         child = GeographicalEntity.objects.filter(
             dataset=dataset,
@@ -2199,7 +2209,7 @@ class ViewEntityTraverseHierarchyByUCode(
             unique_code_version=version,
             privacy_level__lte=max_privacy_level
         ).filter(
-            id__in=RawSQL(raw_sql, [])
+            id__in=RawSQL(raw_sql, [])  # nosec B611
         )
         return child.values('parent__id', 'parent__level').first()
 
@@ -2207,7 +2217,8 @@ class ViewEntityTraverseHierarchyByUCode(
         # raw_sql to view to select id
         dataset_view_uuid = kwargs.get('view_uuid', None)
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(dataset_view_uuid))
         parent = GeographicalEntity.objects.filter(
             dataset=dataset,
@@ -2216,7 +2227,7 @@ class ViewEntityTraverseHierarchyByUCode(
             unique_code_version=version,
             privacy_level__lte=max_privacy_level
         ).filter(
-            id__in=RawSQL(raw_sql, [])
+            id__in=RawSQL(raw_sql, [])  # nosec B611
         ).first()
         return parent
 

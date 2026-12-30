@@ -496,19 +496,20 @@ class DatasetViewDetail(ApiCache, DatasetViewFetchResource):
         )
         # get distinct ancestor_id in current view
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(dataset_view.uuid))
         ancestors = GeographicalEntity.objects.filter(
             dataset=dataset_view.dataset,
             is_approved=True,
-            id__in=RawSQL(raw_sql, []),
+            id__in=RawSQL(raw_sql, []),  # nosec B611
             level=0
         ).values('id').distinct()
         if ancestors.count() == 0:
             ancestors = GeographicalEntity.objects.filter(
                 dataset=dataset_view.dataset,
                 is_approved=True,
-                id__in=RawSQL(raw_sql, []),
+                id__in=RawSQL(raw_sql, []),  # nosec B611
                 level__gt=0
             ).values('ancestor_id').distinct()
         # get dict of unique_code and unique_code_version
