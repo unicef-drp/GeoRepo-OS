@@ -114,6 +114,8 @@ DJANGO_EASY_AUDIT_UNREGISTERED_CLASSES_EXTRA = [
 DJANGO_EASY_AUDIT_WATCH_AUTH_EVENTS = False
 DJANGO_EASY_AUDIT_WATCH_REQUEST_EVENTS = False
 DJANGO_EASY_AUDIT_CRUD_EVENT_NO_CHANGED_FIELDS_SKIP = True
+# mask passwords and API keys, see core/utils/audit.py
+DJANGO_EASY_AUDIT_LOGGING_BACKEND = 'core.audit_backend.MaskedModelBackend'
 from django.core import serializers
 # register custom json serializer to remove geometry field
 serializers.register_serializer('json', 'core.easy_audit')

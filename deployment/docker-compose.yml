@@ -40,6 +40,8 @@ x-common-django:
     - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
     - ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin}
     - ADMIN_EMAIL=${ADMIN_EMAIL:-admin@example.com}
+    # who receives error emails, e.g. [('name', 'name@example.com')], or [] for none
+    - ADMINS=${ADMINS:-}
     - DSN_TRAVIS=${DSN_TRAVIS}
     - OGR_GEOJSON_MAX_OBJ_SIZE=${OGR_GEOJSON_MAX_OBJ_SIZE:-2000MB}
     - AZURE_B2C_CLIENT_ID=${AZURE_B2C_CLIENT_ID}

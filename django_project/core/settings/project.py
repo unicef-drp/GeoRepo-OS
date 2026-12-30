@@ -8,14 +8,18 @@ repository!
 
 import os  # noqa
 
+import ast
+
 from django.utils.translation import gettext_lazy as _
 
 from .contrib import *  # noqa
 from .utils import code_release_version, code_commit_release_version
 
 ALLOWED_HOSTS = ['*']
-ADMINS = (
-    ('Dimas Ciputra', 'dimas@kartoza.com'),
+# People who receive error emails, as a list of (name, email).
+# Use [] to send none.
+ADMINS = ast.literal_eval(
+    os.environ.get('ADMINS') or "[('danang', 'danang@kartoza.com')]"
 )
 DATABASES = {
     'default': {
@@ -58,6 +62,14 @@ INSTALLED_APPS = INSTALLED_APPS + (
     'dashboard',
     'modules',
     'docs',
+)
+
+# Management commands that can be run through CommandExecution.
+# Any command that is not listed here is refused by the celery task.
+# Do not add commands that call sys.exit(), it is not handled by the task.
+ALLOWED_EXECUTION_COMMANDS = (
+    'supervisor',
+    'prune_static_versions',
 )
 
 EXPORT_FOLDER_OUTPUT = os.path.join(
