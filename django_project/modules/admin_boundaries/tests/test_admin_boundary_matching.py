@@ -52,6 +52,8 @@ class TestBoundaryMatching(TestCase):
                 geom_str = json.dumps(data['features'][0]['geometry'])
                 self.geographical_entities.append(GeographicalEntityF.create(
                     dataset=self.dataset,
+                    # fixed label, name similarity depends on it
+                    label=f'entity {index}',
                     is_validated=True,
                     is_approved=True,
                     is_latest=True,

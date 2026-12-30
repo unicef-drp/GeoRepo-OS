@@ -3,6 +3,7 @@ import math
 from dateutil.parser import parse
 from datetime import datetime
 from django.db.models import FilteredRelation, Q, F, Max
+from rest_framework.exceptions import ValidationError
 from georepo.models.id_type import IdType
 from georepo.models.entity import (
     UUID_ENTITY_ID,
@@ -28,11 +29,18 @@ class GeomReturnType(Enum):
 
     @staticmethod
     def from_str(label):
+        """
+        Parse geom parameter from the request
+
+        :raises ValidationError: if it is not one of the allowed values
+        """
         try:
             return GeomReturnType(label)
-        except KeyError:
-            pass
-        return None
+        except ValueError:
+            allowed = ', '.join(item.value for item in GeomReturnType)
+            raise ValidationError({
+                'detail': f'Invalid geom. Allowed values: {allowed}.'
+            })
 
 
 def validate_return_type(return_type: str) -> IdType | str:
@@ -92,13 +100,13 @@ def do_generate_entity_query(entities, dataset_id, entity_type=None,
         'type__label', 'level', 'start_date', 'end_date',
         'is_latest', 'admin_level_name', 'concept_ucode', 'bbox'
     ]
-    if geom_type == GeomReturnType.FULL_GEOM or format == 'geojson':
+    if geom_type == GeomReturnType.CENTROID:
+        values.append('centroid')
+    elif geom_type == GeomReturnType.FULL_GEOM or format == 'geojson':
         entities = entities.annotate(
             rhr_geom=ForcePolygonCCW(F('geometry'))
         )
         values.append('rhr_geom')
-    elif geom_type == GeomReturnType.CENTROID:
-        values.append('centroid')
     # retrieve all ids+names in current dataset
     ids = EntityId.objects.filter(
         geographical_entity__is_approved=True,

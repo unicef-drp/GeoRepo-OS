@@ -226,6 +226,52 @@ class TestApiEntity(EntityResponseChecker, TestCase):
         self.assertTrue(response.has_header('page_size'))
         self.assertTrue(response.has_header('total_page'))
 
+    def _get_entity_list_by_level(self, dataset, query):
+        kwargs = {
+            'uuid': dataset.uuid,
+            'admin_level': 1
+        }
+        view = EntityListByAdminLevel.as_view(
+            versioning_class=versioning.NamespaceVersioning)
+        request = self.factory.get(
+            reverse('v1:search-entity-by-level', kwargs=kwargs) + query
+        )
+        request.resolver_match = FakeResolverMatchV1
+        request.user = self.superuser
+        return view(request, **kwargs)
+
+    def test_get_entity_list_geojson_geom(self):
+        dataset, geo, _ = self._create_data_for_entity_list()
+        response = self._get_entity_list_by_level(
+            dataset, '?format=geojson&geom=centroid')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.data['features']), 1)
+        geometry = response.data['features'][0]['geometry']
+        self.assertEqual(geometry['type'], 'Point')
+        centroid = GEOSGeometry(geo.centroid)
+        self.assertAlmostEqual(geometry['coordinates'][0], centroid.x)
+        self.assertAlmostEqual(geometry['coordinates'][1], centroid.y)
+        # other values return the full geometry
+        for query in ['', '&geom=full_geom']:
+            response = self._get_entity_list_by_level(
+                dataset, f'?format=geojson{query}')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                response.data['features'][0]['geometry']['type'],
+                geo.geometry.geom_type
+            )
+
+    def test_get_entity_list_invalid_geom(self):
+        dataset, _, _ = self._create_data_for_entity_list()
+        for query in ['?geom=garbage', '?geom=garbage&format=geojson']:
+            response = self._get_entity_list_by_level(dataset, query)
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(
+                str(response.data['detail']),
+                'Invalid geom. Allowed values: '
+                'no_geom, full_geom, centroid.'
+            )
+
     def test_get_entity_list_unknown_type(self):
         dataset, geo, parent = self._create_data_for_entity_list()
         scheme = versioning.NamespaceVersioning
