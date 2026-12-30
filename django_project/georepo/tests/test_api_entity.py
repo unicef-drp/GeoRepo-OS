@@ -272,6 +272,41 @@ class TestApiEntity(EntityResponseChecker, TestCase):
                 'no_geom, full_geom, centroid.'
             )
 
+    def test_get_entity_list_unknown_type(self):
+        dataset, geo, parent = self._create_data_for_entity_list()
+        scheme = versioning.NamespaceVersioning
+        cases = [
+            (EntityList, 'v1:search-entity-by-type', {}),
+            (
+                EntityListByUCode,
+                'v1:search-entity-by-type-and-ucode',
+                {'ucode': f'{parent.unique_code}_V1'}
+            )
+        ]
+        for view_class, url_name, extra_kwargs in cases:
+            kwargs = {
+                'uuid': dataset.uuid,
+                'entity_type': 'unknown_type',
+                **extra_kwargs
+            }
+            view = view_class.as_view(versioning_class=scheme)
+            for output_format in ['json', 'geojson']:
+                with self.subTest(url=url_name, format=output_format):
+                    request = self.factory.get(
+                        reverse(url_name, kwargs=kwargs),
+                        {'format': output_format}
+                    )
+                    request.resolver_match = FakeResolverMatchV1
+                    request.user = self.superuser
+                    response = view(request, **kwargs)
+                    self.assertEqual(response.status_code, 200)
+                    if output_format == 'geojson':
+                        self.assertEqual(response.data['features'], [])
+                        self.assertEqual(response['count'], '0')
+                    else:
+                        self.assertEqual(response.data['results'], [])
+                        self.assertEqual(response.data['count'], 0)
+
     def test_get_entity_list_by_admin_level(self):
         dataset, geo, parent = self._create_data_for_entity_list()
         kwargs = {
@@ -921,6 +956,50 @@ class TestApiEntity(EntityResponseChecker, TestCase):
         response = view(request, **kwargs)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data['results']), 0)
+
+    def test_entity_fuzzy_search_partial_name(self):
+        entity = GeographicalEntityF.create(
+            dataset=self.dataset,
+            type=self.entity_type,
+            is_validated=True,
+            is_approved=True,
+            is_latest=True,
+            internal_code='BMT',
+            revision_number=1,
+            label='Bomet Central Constituency',
+            unique_code='BMT',
+            start_date=isoparse('2023-01-01T06:16:13Z'),
+            concept_ucode='#BMT_1',
+            bbox='[1,1,1,1]'
+        )
+        EntityNameF.create(
+            geographical_entity=entity,
+            name=entity.label,
+            idx=0
+        )
+        EntityNameF.create(
+            geographical_entity=entity,
+            name='O\'Br"ien Township Administrative Area',
+            idx=1
+        )
+        view = EntityFuzzySearch.as_view()
+        # search text is only a part of a longer (alternate) name
+        for search_text in ['Bomet', 'O\'Br"ien']:
+            with self.subTest(search_text=search_text):
+                kwargs = {
+                    'uuid': str(self.dataset.uuid),
+                    'search_text': search_text
+                }
+                request = self.factory.get(
+                    reverse('v1:entity-fuzzy-search-by-name', kwargs=kwargs)
+                )
+                request.user = self.superuser
+                response = view(request, **kwargs)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    [x['ucode'] for x in response.data['results']],
+                    [entity.ucode]
+                )
 
     @mock.patch.object(
         EntityGeometryFuzzySearch, 'get_simplify_tolerance',

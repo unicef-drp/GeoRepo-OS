@@ -25,7 +25,7 @@ from django.contrib.gis.geos import GEOSGeometry
 from django.contrib.gis.db.models import Extent
 from core.models.preferences import SitePreferences
 from django.db.models import (
-    FilteredRelation, Q, Value, F, IntegerField
+    FilteredRelation, Q, Value, IntegerField
 )
 from django.db.models.functions import Replace, Greatest
 from django.contrib.postgres.search import TrigramWordSimilarity
@@ -918,8 +918,8 @@ class EntitySearchBase(ApiCache, DatasetDetailCheckPermission, APISortBase):
                 field_key = f"name_{name_idx}__name"
                 similarities.append(
                     TrigramWordSimilarity(
-                        F(field_key),
-                        Value(search_text)
+                        search_text,
+                        field_key
                     )
                 )
         if len(similarities) == 1:
@@ -1093,6 +1093,8 @@ class EntitySearchBase(ApiCache, DatasetDetailCheckPermission, APISortBase):
             ).filter(
                 sanitized_label__iexact=entity_type.lower()
             ).first()
+            if entity_type is None:
+                return self.generate_response(None)
 
         entities = GeographicalEntity.objects.filter(
             dataset=dataset,
