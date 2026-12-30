@@ -1,10 +1,16 @@
+import subprocess
 import uuid
+from unittest import mock
 
 from django.shortcuts import reverse
 from rest_framework.test import APITestCase, APIRequestFactory
 
-from dashboard.api_views.logs import ExportLogs
+from dashboard.api_views.logs import (
+    CheckDjangoStorageUsage,
+    ExportLogs
+)
 from dashboard.models.entity_upload import EntityUploadStatusLog
+from dashboard.models.maintenance import StorageLog
 from dashboard.tests.model_factories import (
     LayerUploadSessionF,
     GeographicalEntityF,
@@ -204,3 +210,34 @@ class TestExportLogs(APITestCase):
                 ['Admin Boundary Matching - Run', '1', '0.95', '0.95']
             ]
         )
+
+
+class TestCheckDjangoStorageUsage(APITestCase):
+    """Test storage usage log."""
+
+    def _get(self):
+        request = APIRequestFactory().get(reverse('check-django-storage'))
+        request.user = UserF.create(is_superuser=True, is_staff=True)
+        return CheckDjangoStorageUsage.as_view()(request)
+
+    @mock.patch('dashboard.api_views.logs.glob.glob')
+    def test_storage_log_is_created(self, mock_glob):
+        # missing path makes du exit with non-zero code
+        mock_glob.return_value = ['/etc', '/path-does-not-exist']
+        response = self._get()
+        self.assertEqual(response.status_code, 204)
+        log = StorageLog.objects.get()
+        self.assertIn('/etc', log.storage_log)
+        self.assertIn('total', log.storage_log)
+        self.assertIn('Filesystem', log.storage_log)
+        self.assertIn('Mem', log.memory_log)
+
+    @mock.patch('dashboard.api_views.logs.subprocess.check_output')
+    @mock.patch('dashboard.api_views.logs.subprocess.run')
+    def test_command_failure(self, mock_run, mock_check_output):
+        mock_check_output.side_effect = subprocess.CalledProcessError(
+            1, ['sort', '-h']
+        )
+        response = self._get()
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(StorageLog.objects.exists())

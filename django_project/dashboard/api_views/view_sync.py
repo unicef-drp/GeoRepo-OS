@@ -267,10 +267,8 @@ class ViewSyncFilterValue(
 
     def get(self, request, criteria, *args, **kwargs):
         self.views_querysets = self.get_user_views()
-        try:
-            data = eval(f"self.fetch_{criteria}()")
-        except AttributeError:
-            data = []
+        fetch_values = getattr(self, f'fetch_{criteria}', None)
+        data = fetch_values() if fetch_values else []
         return Response(status=200, data=data)
 
 
