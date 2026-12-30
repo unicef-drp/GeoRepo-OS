@@ -50,6 +50,10 @@ class GeographicalEntitySerializer(APIResponseModelSerializer):
         if 'rhr_geom' in obj and obj['rhr_geom']:
             geom = GEOSGeometry(obj['rhr_geom'])
             return json.loads(geom.geojson)
+        # geojson has no centroid property, the centroid is the geometry
+        if self.output_format == 'geojson' and obj.get('centroid'):
+            geom = GEOSGeometry(obj['centroid'])
+            return json.loads(geom.geojson)
         return None
 
     def get_ucode(self, obj: GeographicalEntity):
