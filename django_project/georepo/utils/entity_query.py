@@ -298,21 +298,24 @@ def do_generate_fuzzy_query(view: DatasetView, search_text: str,
         WHERE %s <%% ename.name and gg.dataset_id = {dataset_id} and
         gg.privacy_level <= {max_privacy_level}
         and gg.id in (SELECT id from "{view_uuid}")
-        {admin_level_cond}
+        {admin_level_filter}
         {order_by}
         """
     )
     offset = (page - 1) * page_size
     pagination = f'OFFSET {offset} LIMIT {page_size}'
+    # admin_level comes from the request
+    # We need to make it
+    admin_level_filter = (
+        'and gg.level = %s' if admin_level is not None else ''
+    )
     sql = sql_template.format(
         sql_select=sql_select,
         other_joins=' '.join(other_joins),
         dataset_id=dataset.id,
         max_privacy_level=max_privacy_level,
         view_uuid=str(view.uuid),
-        admin_level_cond=(
-            f'and gg.level={admin_level}' if admin_level is not None else ''
-        ),
+        admin_level_filter=admin_level_filter,
         order_by=f'ORDER BY similarity DESC {pagination}'
     )
     count_sql = sql_template.format(
@@ -321,13 +324,14 @@ def do_generate_fuzzy_query(view: DatasetView, search_text: str,
         dataset_id=dataset.id,
         max_privacy_level=max_privacy_level,
         view_uuid=str(view.uuid),
-        admin_level_cond=(
-            f'and gg.level={admin_level}' if admin_level is not None else ''
-        ),
+        admin_level_filter=admin_level_filter,
         order_by=''
     )
     query_values = [search_text, search_text]
     count_query_values = [search_text]
+    if admin_level is not None:
+        query_values.append(admin_level)
+        count_query_values.append(admin_level)
     return {
         'sql': sql,
         'count_sql': count_sql,

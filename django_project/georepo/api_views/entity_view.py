@@ -1322,6 +1322,16 @@ class ViewFindEntityFuzzySearch(
         search_text = self.sanitize_search_text(search_text)
         # search in admin_level
         admin_level = self.request.GET.get('admin_level', None)
+        if admin_level is not None:
+            try:
+                admin_level = int(admin_level)
+            except ValueError:
+                return Response(
+                    status=400,
+                    data=APIErrorSerializer({
+                        'detail': 'Invalid admin_level.'
+                    }).data
+                )
         # pagination parameter
         page = int(self.request.GET.get('page', '1'))
         page_size = get_page_size(self.request)
