@@ -35,14 +35,16 @@ SIMPLIFICATION_VISVALINGAM_WEIGHTED = 'visvalingam_weighted'
 def filter_entities_view(view: DatasetView, level: int, entities):
     if level is not None:
         raw_sql = (
-            'SELECT id from "{}" where level={}'
+            # only the UUID of the view and the level are inserted
+            'SELECT id from "{}" where level={}'  # nosec B608
         ).format(str(view.uuid), level)
     else:
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(view.uuid))
     return entities.filter(
-        id__in=RawSQL(raw_sql, [])
+        id__in=RawSQL(raw_sql, [])  # nosec B611
     )
 
 

@@ -80,7 +80,8 @@ def check_affected_dataset_views(
     for view in views_to_check.iterator(chunk_size=1):
         if entity_id:
             raw_sql = (
-                'select count(*) from "{}" where '
+                # only the view UUID and the IDs of entities are inserted
+                'select count(*) from "{}" where '  # nosec B608
                 'id in {} or ancestor_id in {};'
             ).format(
                 view.uuid,
@@ -89,7 +90,8 @@ def check_affected_dataset_views(
             )
         elif unique_codes:
             raw_sql = (
-                'select count(*) from "{}" where '
+                # only the view UUID and the IDs of entities are inserted
+                'select count(*) from "{}" where '  # nosec B608
                 'id in {} or ancestor_id in {};'
             ).format(
                 view.uuid,

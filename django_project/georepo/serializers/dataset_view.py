@@ -427,10 +427,11 @@ class DatasetViewDetailSerializer(TaggitSerializer,
         )
         # raw_sql to view to select id
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(obj.uuid))
         entities = entities.filter(
-            id__in=RawSQL(raw_sql, [])
+            id__in=RawSQL(raw_sql, [])  # nosec B611
         )
         if (
             (
@@ -479,10 +480,11 @@ class DatasetViewDetailSerializer(TaggitSerializer,
         )
         # raw_sql to view to select id
         raw_sql = (
-            'SELECT id from "{}"'
+            # only the UUID of the view is inserted
+            'SELECT id from "{}"'  # nosec B608
         ).format(str(obj.uuid))
         ids = ids.filter(
-            geographical_entity__id__in=RawSQL(raw_sql, [])
+            geographical_entity__id__in=RawSQL(raw_sql, [])  # nosec B611
         )
         ids = ids.order_by('code__name').values_list(
             'code__name', flat=True

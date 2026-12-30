@@ -77,8 +77,10 @@ class TileAPIView(APIView):
                 intersects_param=f'TileBBox({z}, {x}, {y}, 4326)'
             )
             fsql = (
+                # the query is built by dataset_view_sql_query, which escapes
+                # the labels, and z, x, y are integers
                 '(SELECT ST_AsMVT(q,\'{mvt_name}\',4096,\'geometry\',\'id\') '
-                'AS data '
+                'AS data '  # nosec B608
                 'FROM ({query}) AS q)'
             ).format(
                 mvt_name=f'Level-{level}',
