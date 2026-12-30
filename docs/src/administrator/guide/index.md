@@ -100,6 +100,17 @@ Click the `Visit Celery Flower` button to go to the task monitoring tools.
 
 ![](./img/flower.png)
 
+Only superusers can open this page. GeoRepo signs in to Flower for you, so there is no second login prompt.
+
+Flower requires the following variables in the `deployment/.env` file. The Django and worker containers must use the same values.
+
+| Variable | Description |
+|---|---|
+| `FLOWER_USER` | Flower username, `flower` by default. It must not contain `,` or `:`. |
+| `FLOWER_PASSWORD` | Flower password. It is required and must not contain `,`. Use ASCII characters only. |
+
+Flower does not start when the password is empty, and GeoRepo cannot check the status of background tasks until it is set. Recreate the Django and worker containers after changing these values.
+
 ## How to Add GeoSight API Keys to Dataset Permissions 
 
 Go to the dataset listing page and click on one of the datasets.
