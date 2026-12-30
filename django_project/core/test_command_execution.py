@@ -13,7 +13,11 @@ from django.apps import apps
 from django.conf import settings
 from django.contrib import admin
 from django.core.exceptions import ValidationError
-from django.core.management import get_commands
+from django.core.management import (
+    CommandError,
+    call_command,
+    get_commands
+)
 from django.test import TestCase
 from django.utils import timezone
 
@@ -22,6 +26,7 @@ from core.admin import (
     duplicate_command_executions,
     rerun_command_executions
 )
+from core.management.commands.supervisor import WORKER_CHOICES
 from core.models import CommandExecution
 from core.tasks import execute_django_command
 
@@ -180,7 +185,7 @@ class ExecuteDjangoCommandTaskTest(TestCase):
         """Test that the task marks execution as failed after retries."""
         execution = CommandExecution.objects.create(
             command_name='supervisor',
-            command_args=['restart', 'bogus-name'],
+            command_args=['restart', 'celery-worker'],
             command_kwargs={},
             celery_task_id='test-task-id-128',
             triggered_by='test_user'
@@ -251,7 +256,9 @@ class AllowedCommandsTest(TestCase):
 
     def test_model_validation(self):
         """Test that full_clean checks the command name."""
-        CommandExecution(command_name='supervisor').full_clean()
+        CommandExecution(
+            command_name='supervisor', command_args=['status']
+        ).full_clean()
         with self.assertRaises(ValidationError) as context:
             CommandExecution(command_name='shell').full_clean()
         self.assertIn('command_name', context.exception.message_dict)
@@ -275,7 +282,9 @@ class AllowedCommandsTest(TestCase):
     @mock.patch('core.admin.execute_django_command.delay')
     def test_admin_actions_skip_refused_commands(self, mock_delay):
         """Test that duplicate and re-run skip refused commands."""
-        allowed = CommandExecution.objects.create(command_name='supervisor')
+        allowed = CommandExecution.objects.create(
+            command_name='supervisor', command_args=['status']
+        )
         CommandExecution.objects.create(command_name='shell')
         queryset = CommandExecution.objects.filter(
             id__in=list(CommandExecution.objects.values_list('id', flat=True))
@@ -302,3 +311,57 @@ class AllowedCommandsTest(TestCase):
         self.assertEqual(
             CommandExecution.objects.filter(command_name='shell').count(), 1
         )
+
+    refused_arguments = [
+        ([], {}),
+        (['status', '--config', '/proc/self/environ'], {}),
+        (['status', '--config=/proc/self/environ'], {}),
+        (['status'], {'config': '/proc/self/environ'}),
+        (['restart'], {}),
+        (['restart', 'unknown'], {}),
+        ('status', {}),
+        ({'status': 1}, {}),
+    ]
+
+    @mock.patch('core.tasks.command_execution.call_command')
+    def test_task_refuses_arguments(self, mock_call_command):
+        """Test that the task refuses arguments that are not listed."""
+        for args, kwargs in self.refused_arguments:
+            with self.subTest(args=args, kwargs=kwargs):
+                execution = CommandExecution.objects.create(
+                    command_name='supervisor',
+                    command_args=args,
+                    command_kwargs=kwargs
+                )
+                execute_django_command.apply(args=[execution.id])
+                execution.refresh_from_db()
+                self.assertEqual(execution.status, 'failed')
+                self.assertIn('not allowed', execution.error_message)
+                self.assertEqual(execution.stderr, '')
+                with self.assertRaises(ValidationError):
+                    execution.full_clean()
+        mock_call_command.assert_not_called()
+
+    def test_admin_form_refuses_arguments(self):
+        """Test that the admin form reports arguments that are not listed."""
+        form = CommandExecutionForm({
+            'command_name': 'supervisor',
+            'command_args': '["status", "--config", "/etc/passwd"]',
+            'command_kwargs': '{}',
+            'status': 'pending',
+            'retry_count': 0,
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn('not allowed', str(form.non_field_errors()))
+
+    def test_supervisor_arguments_match_command(self):
+        """Test that each worker of the command can be restarted."""
+        self.assertCountEqual(
+            settings.ALLOWED_EXECUTION_COMMANDS['supervisor'],
+            [['status']] + [['restart', name] for name in WORKER_CHOICES]
+        )
+
+    def test_supervisor_has_no_config_option(self):
+        """Test that the config file of supervisorctl cannot be changed."""
+        with self.assertRaises(CommandError):
+            call_command('supervisor', 'status', '--config', '/etc/passwd')
