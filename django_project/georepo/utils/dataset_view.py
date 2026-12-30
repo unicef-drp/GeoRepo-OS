@@ -109,7 +109,8 @@ def generate_default_view_dataset_latest(
     if default_view.exists():
         return []
     sql = (
-        'select * from georepo_geographicalentity '
+        # only the ID of the dataset is inserted
+        'select * from georepo_geographicalentity '  # nosec B608
         f'where dataset_id={dataset.id} '
         'and is_latest=true and is_approved=true;'
     )
@@ -146,7 +147,8 @@ def generate_default_view_dataset_all_versions(
     if default_view.exists():
         return []
     sql = (
-        'select * from georepo_geographicalentity '
+        # only the ID of the dataset is inserted
+        'select * from georepo_geographicalentity '  # nosec B608
         f'where dataset_id={dataset.id} and is_approved=true;'
     )
     view_name = f'{dataset.label} (All Versions)'
@@ -214,7 +216,8 @@ def generate_default_view_adm0_latest(dataset: Dataset) -> List[DatasetView]:
                     view_desc
                 )
             sql = (
-                'select gg.* from georepo_geographicalentity gg '
+                # only the ID of the dataset is inserted
+                'select gg.* from georepo_geographicalentity gg '  # nosec B608
                 'left join georepo_geographicalentity ancestor on '
                 'ancestor.id=gg.ancestor_id '
                 f'where gg.dataset_id={dataset.id} '
@@ -291,7 +294,8 @@ def generate_default_view_adm0_all_versions(
                     view_desc
                 )
             sql = (
-                'select gg.* from georepo_geographicalentity gg '
+                # only the ID of the dataset is inserted
+                'select gg.* from georepo_geographicalentity gg '  # nosec B608
                 'left join georepo_geographicalentity ancestor on '
                 'ancestor.id=gg.ancestor_id '
                 f'where gg.dataset_id={dataset.id} '
@@ -417,11 +421,12 @@ def init_view_privacy_level(view: DatasetView):
     )
     # raw_sql to view to select id
     raw_sql = (
-        'SELECT id from "{}"'
+        # only the UUID of the view is inserted
+        'SELECT id from "{}"'  # nosec B608
     ).format(str(view.uuid))
     # Query existing entities with uuids found in views
     entities = entities.filter(
-        id__in=RawSQL(raw_sql, [])
+        id__in=RawSQL(raw_sql, [])  # nosec B611
     )
     entities = entities.aggregate(
         Min('privacy_level'),
@@ -456,9 +461,10 @@ def generate_view_resource_bbox(view_resource: DatasetViewResource,
     geom_col = 'geometry'
     with connection.cursor() as cursor:
         cursor.execute(
+            # only the UUID of the view and its privacy level are inserted
             f'SELECT ST_Extent({geom_col}) as bextent FROM "{sql_view}" '
             f'WHERE privacy_level <= {view_resource.privacy_level} AND '
-            'is_approved=True'
+            'is_approved=True'  # nosec B608
         )
         extent = cursor.fetchone()
         if extent:
@@ -559,11 +565,12 @@ def get_entities_count_in_view(
     )
     # raw_sql to view to select id
     raw_sql = (
-        'SELECT id from "{}"'
+        # only the UUID of the view is inserted
+        'SELECT id from "{}"'  # nosec B608
     ).format(str(view.uuid))
     # Query existing entities with uuids found in views
     entities = entities.filter(
-        id__in=RawSQL(raw_sql, []),
+        id__in=RawSQL(raw_sql, []),  # nosec B611
         privacy_level=privacy_level
     )
     if level is not None:
@@ -643,7 +650,8 @@ def get_max_zoom_level(dataset_view: DatasetView):
 
 def check_entity_in_view(dataset_view: DatasetView, entity_id):
     sql = (
-        'SELECT count(*) '
+        # only the UUID of the view is inserted
+        'SELECT count(*) '  # nosec B608
         'FROM "{view_name}" '
         'WHERE id=%s'
     ).format(view_name=str(dataset_view.uuid))

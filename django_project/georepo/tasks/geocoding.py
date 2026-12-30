@@ -101,7 +101,8 @@ def truncate_temp_table(table_name):
 
 
 def insert_into_temp_table(table_name, data):
-    sql = (
+    # the table name is the UUID of the geocoding request
+    sql = (  # nosec B608
         """
         insert into {table_name} (feature_idx, geometry, properties)
         values %s
@@ -157,7 +158,8 @@ def get_containment_check_query(
     query_values.append(max_privacy_level)
     if isinstance(request_object, DatasetView):
         sql_conds.append(
-            "gg.id IN (SELECT id from \"{}\")".format(
+            # only the UUID of the view is inserted
+            "gg.id IN (SELECT id from \"{}\")".format(  # nosec B608
                 str(request_object.uuid)
             )
         )
@@ -189,7 +191,8 @@ def get_containment_check_query(
         """
     )
     if find_nearest:
-        format_sql = format_sql + " " + (
+        # only fixed text, table name and integers are inserted below
+        format_sql = format_sql + " " + (  # nosec B608
             """
             cross join lateral (
                 select {column_id} as entity_id,
