@@ -60,6 +60,14 @@ INSTALLED_APPS = INSTALLED_APPS + (
     'docs',
 )
 
+# Management commands that can be run through CommandExecution.
+# Any command that is not listed here is refused by the celery task.
+# Do not add commands that call sys.exit(), it is not handled by the task.
+ALLOWED_EXECUTION_COMMANDS = (
+    'supervisor',
+    'prune_static_versions',
+)
+
 EXPORT_FOLDER_OUTPUT = os.path.join(
     MEDIA_ROOT,
     'export_data'

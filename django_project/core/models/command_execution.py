@@ -5,9 +5,26 @@ GeoRepo.
 .. note:: Models for tracking Django management command executions
 """
 
+from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 __all__ = ['CommandExecution']
+
+
+def validate_command_name(value):
+    """Validate that a command is listed in ALLOWED_EXECUTION_COMMANDS.
+
+    :param value: Management command name.
+    :type value: str
+    :raises ValidationError: If the command is not allowed.
+    """
+    if value not in settings.ALLOWED_EXECUTION_COMMANDS:
+        raise ValidationError(
+            'Command "%(value)s" is not allowed to be executed.',
+            code='command_not_allowed',
+            params={'value': value}
+        )
 
 
 class CommandExecution(models.Model):
@@ -22,7 +39,11 @@ class CommandExecution(models.Model):
     ]
 
     # Command details
-    command_name = models.CharField(max_length=255, db_index=True)
+    command_name = models.CharField(
+        max_length=255,
+        db_index=True,
+        validators=[validate_command_name]
+    )
     command_args = models.JSONField(default=list, blank=True)
     command_kwargs = models.JSONField(default=dict, blank=True)
 
@@ -69,6 +90,15 @@ class CommandExecution(models.Model):
                 f'({self.celery_task_id[:8]})'
             )
         return f'{self.command_name} - {self.status}'
+
+    @property
+    def is_command_allowed(self):
+        """Check whether the command is allowed to be executed.
+
+        :return: True if the command is in ALLOWED_EXECUTION_COMMANDS.
+        :rtype: bool
+        """
+        return self.command_name in settings.ALLOWED_EXECUTION_COMMANDS
 
     @property
     def duration(self):
