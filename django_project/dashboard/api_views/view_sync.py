@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from azure_auth.backends import AzureAuthRequiredMixin
+from georepo.utils.url_helper import get_int_param
 from dashboard.serializers.view import (
     DatasetViewSyncSerializer,
     DatasetViewResourceSyncSerializer,
@@ -187,8 +188,8 @@ class ViewSyncList(AzureAuthRequiredMixin, APIView):
         views_querysets = DatasetView.objects.filter(**filter_kwargs)
         views_querysets = self._search_queryset(views_querysets, self.request)
         views_querysets = self._filter_queryset(views_querysets, self.request)
-        page = int(self.request.GET.get('page', '1'))
-        page_size = int(self.request.query_params.get('page_size', '10'))
+        page = get_int_param(self.request, 'page', 1)
+        page_size = get_int_param(self.request, 'page_size', 10, min_value=1)
         views_querysets = self._sort_queryset(views_querysets, self.request)
         paginator = Paginator(views_querysets, page_size)
         total_page = math.ceil(paginator.count / page_size)

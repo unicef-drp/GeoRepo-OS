@@ -9,6 +9,7 @@ from django.conf import settings
 from django.utils import timezone
 from datetime import timedelta
 from core.models.preferences import SitePreferences
+from core.utils.errors import get_public_error_message
 from georepo.models.base_task_request import PROCESSING, DONE, ERROR
 from dashboard.models.maintenance import StorageLog, CleanupDirectoryLog
 from dashboard.models.blob_export import BlobExportRequest
@@ -95,7 +96,7 @@ def run_blob_export_request(id):
     except Exception as e:
         logger.error(f'Error running blob export request: {e}', exc_info=True)
         export_request.status = ERROR
-        export_request.errors = str(e)
+        export_request.errors = get_public_error_message(e)
     finally:
         export_request.finished_at = timezone.now()
         export_request.save()

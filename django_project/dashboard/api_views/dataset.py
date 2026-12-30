@@ -15,6 +15,10 @@ from rest_framework.views import APIView
 from django.core.paginator import Paginator
 from core.models.preferences import SitePreferences
 from azure_auth.backends import AzureAuthRequiredMixin
+from georepo.utils.url_helper import (
+    get_int_param,
+    validate_tile_params
+)
 
 from georepo.models import (
     GeographicalEntity,
@@ -164,8 +168,8 @@ class DasboardDatasetEntityList(AzureAuthRequiredMixin,
             Dataset,
             id=dataset_id
         )
-        page = int(request.GET.get('page', '1'))
-        page_size = int(request.GET.get('page_size', '50'))
+        page = get_int_param(request, 'page', 1)
+        page_size = get_int_param(request, 'page_size', 50, min_value=1)
         sort_by = request.GET.get('sort_by', None)
         sort_direction = request.GET.get('sort_direction', None)
         session = kwargs.get('session')
@@ -419,6 +423,7 @@ class DatasetMVTTiles(APIView):
         return self.generate_tile(sql, query_values)
 
     def get(self, *args, **kwargs):
+        validate_tile_params(kwargs)
         session = kwargs.get('session', None)
         dataset_uuid = kwargs.get('dataset', None)
         level = kwargs.get('level', None)
@@ -483,6 +488,7 @@ class DatasetMVTTilesView(DatasetMVTTiles):
     """
 
     def get(self, *args, **kwargs):
+        validate_tile_params(kwargs)
         session = kwargs.get('session', None)
         view_uuid = kwargs.get('dataset_view', None)
         dataset_view = get_object_or_404(
@@ -523,6 +529,7 @@ class DatasetMVTTilesPreviewTilingConfig(DatasetMVTTiles):
     permission_classes = [IsAuthenticated]
 
     def get(self, *args, **kwargs):
+        validate_tile_params(kwargs)
         session = kwargs.get('session')
         dataset_uuid = kwargs.get('dataset', None)
         dataset = None
@@ -995,9 +1002,9 @@ class DatasetEntityList(AzureAuthRequiredMixin, APIView):
         if not self.upload_session:
             raise Http404()
         is_id_only = request.GET.get('id_only', 'false') == 'true'
-        start_idx = int(request.GET.get('start', '0'))
+        start_idx = get_int_param(request, 'start', 0)
         # value from UI is inclusive, so we need to add 1
-        end_idx = int(request.GET.get('end', '99')) + 1
+        end_idx = get_int_param(request, 'end', 99) + 1
         results = []
         selected_ids = []
         if is_id_only:

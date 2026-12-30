@@ -154,6 +154,7 @@ def task_success_handler(sender, **kwargs):
 @signals.task_failure.connect
 def task_failure_handler(sender, task_id=None, args=None,
                          exception=None, **kwargs):
+    from core.utils.errors import get_public_error_message
     from georepo.models.background_task import BackgroundTask
     from georepo.tasks.celery_sync import handle_task_failure
     task_name = sender.name if sender else ''
@@ -170,7 +171,8 @@ def task_failure_handler(sender, task_id=None, args=None,
     task.last_update = timezone.now()
     task.finished_at = timezone.now()
     task.status = BackgroundTask.BackgroundTaskStatus.STOPPED
-    task.errors = str(exception)
+    # shown to users, celery already logs the full error
+    task.errors = get_public_error_message(exception)
     task.save(
         update_fields=['last_update', 'finished_at', 'status', 'errors']
     )
@@ -204,6 +206,7 @@ def task_revoked_handler(sender, request = None, **kwargs):
 @signals.task_internal_error.connect
 def task_internal_error_handler(sender, task_id=None,
                                 exception=None, **kwargs):
+    from core.utils.errors import get_public_error_message
     from georepo.models.background_task import BackgroundTask
     task_name = sender.name if sender else ''
     if task_name in EXCLUDED_TASK_LIST:
@@ -217,7 +220,8 @@ def task_internal_error_handler(sender, task_id=None,
     )
     task.last_update = timezone.now()
     task.status = BackgroundTask.BackgroundTaskStatus.STOPPED
-    task.errors = str(exception)
+    # shown to users, celery already logs the full error
+    task.errors = get_public_error_message(exception)
     task.save(
         update_fields=['last_update', 'status', 'errors']
     )

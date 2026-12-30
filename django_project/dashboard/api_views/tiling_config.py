@@ -6,6 +6,10 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.exceptions import ValidationError
 from azure_auth.backends import AzureAuthRequiredMixin
+from georepo.utils.url_helper import (
+    get_int_param,
+    parse_int_param
+)
 from georepo.models import (
     Dataset,
     DatasetView,
@@ -142,6 +146,8 @@ class CountriesTilingConfigAPIView(AzureAuthRequiredMixin, APIView):
         dataset_uuid = request.GET.get('dataset_uuid', None)
         view_uuid = request.GET.get('view_uuid', None)
         adm0_id = request.GET.get('adm0_id', None)
+        if adm0_id:
+            adm0_id = parse_int_param('adm0_id', adm0_id)
         if dataset_uuid:
             return Response(
                 status=200,
@@ -206,8 +212,8 @@ class FetchGeoJsonPreview(AzureAuthRequiredMixin, APIView):
     def get(self, request, *args, **kwargs):
         dataset_uuid = request.GET.get('dataset_uuid', None)
         view_uuid = request.GET.get('view_uuid', None)
-        adm0_id = int(request.GET.get('adm0_id'))
-        level = int(request.GET.get('level'))
+        adm0_id = get_int_param(request, 'adm0_id')
+        level = get_int_param(request, 'level')
         if view_uuid:
             return self.get_view_entities(view_uuid, adm0_id, level)
         return self.get_dataset_entities(dataset_uuid, adm0_id, level)
