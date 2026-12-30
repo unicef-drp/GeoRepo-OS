@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
 from azure.core.exceptions import ResourceNotFoundError
 from georepo.utils.azure_blob_storage import StorageContainerClient
+from georepo.utils.url_helper import validate_tile_params
 
 
 class TileAPIView(APIView):
@@ -132,6 +133,7 @@ class TileAPIView(APIView):
         return None
 
     def get(self, *args, **kwargs):
+        validate_tile_params(kwargs)
         resource_uuid = kwargs.get('resource', None)
         z = kwargs.get('z')
         x = kwargs.get('x')
