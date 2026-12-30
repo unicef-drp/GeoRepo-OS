@@ -693,6 +693,20 @@ class EntityViewTestSuite(EntityResponseChecker):
         response = view(request, **kwargs)
         self.assertEqual(response.status_code, 200)
         self.assert_find_view_entity_by_region_ucode(response)
+        # search unknown type should not return any entity
+        kwargs = {
+            'uuid': str(self.dataset_view.uuid),
+            'entity_type': 'unknown_type'
+        }
+        request = self.factory.get(
+            reverse('v1:search-view-entity-by-type', kwargs=kwargs)
+        )
+        request.user = self.superuser
+        view = ViewEntityListByEntityType.as_view(versioning_class=scheme)
+        response = view(request, **kwargs)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['count'], 0)
+        self.assertEqual(response.data['results'], [])
         # test permission
         kwargs = {
             'uuid': str(self.dataset_view.uuid),
