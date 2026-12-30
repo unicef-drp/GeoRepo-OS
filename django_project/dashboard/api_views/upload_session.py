@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import permissions
 from azure_auth.backends import AzureAuthRequiredMixin
+from georepo.utils.url_helper import get_int_param
 
 from dashboard.models.layer_upload_session import (
     LayerUploadSession,
@@ -229,8 +230,8 @@ class UploadSessionList(AzureAuthRequiredMixin, APIView):
         layer_sessions = self._filter_queryset(
             layer_sessions, self.request
         )
-        page = int(self.request.GET.get('page', '1'))
-        page_size = int(self.request.query_params.get('page_size', '10'))
+        page = get_int_param(self.request, 'page', 1)
+        page_size = get_int_param(self.request, 'page_size', 10, min_value=1)
         layer_sessions = self._sort_queryset(layer_sessions, self.request)
         paginator = Paginator(layer_sessions, page_size)
         total_page = math.ceil(paginator.count / page_size)

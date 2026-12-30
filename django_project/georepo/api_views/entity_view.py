@@ -84,7 +84,7 @@ from georepo.utils.api_parameters import (
 from georepo.utils.entity_query import (
     do_generate_fuzzy_query
 )
-from georepo.utils.url_helper import get_page_size
+from georepo.utils.url_helper import get_int_param, get_page_size
 
 
 class DatasetViewDetailCheckPermission(object):
@@ -1333,7 +1333,7 @@ class ViewFindEntityFuzzySearch(
                     }).data
                 )
         # pagination parameter
-        page = int(self.request.GET.get('page', '1'))
+        page = get_int_param(self.request, 'page', 1, min_value=1)
         page_size = get_page_size(self.request)
         rows, count_row, fuzzy_query = self.do_run_sql_query(
             view, search_text, max_privacy_level, page, page_size,

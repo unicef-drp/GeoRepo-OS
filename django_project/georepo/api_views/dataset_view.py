@@ -41,7 +41,7 @@ from georepo.serializers.dataset_view import (
 from georepo.models.base_task_request import PENDING
 from georepo.models.dataset_tile_config import DatasetTilingConfig
 from georepo.models.dataset_view_tile_config import DatasetViewTilingConfig
-from georepo.utils.url_helper import get_page_size
+from georepo.utils.url_helper import get_int_param, get_page_size
 from georepo.api_views.api_collections import (
     SEARCH_VIEW_TAG,
     DOWNLOAD_DATA_TAG
@@ -255,7 +255,7 @@ class DatasetViewList(ApiCache, APISortBase):
 
     def get_response_data(self, request, *args, **kwargs):
         dataset_uuid = self.kwargs.get('uuid', None)
-        page = int(request.GET.get('page', '1'))
+        page = get_int_param(request, 'page', 1)
         page_size = get_page_size(request)
         search = request.GET.get('search', None)
         dataset = get_object_or_404(
@@ -395,7 +395,7 @@ class DatasetViewListForUser(ApiCache, APISortBase):
     default_sort = ['name']
 
     def get_response_data(self, request, *args, **kwargs):
-        page = int(request.GET.get('page', '1'))
+        page = get_int_param(request, 'page', 1)
         page_size = get_page_size(request)
         search = request.GET.get('search', None)
         checker = ObjectPermissionChecker(request.user)

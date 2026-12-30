@@ -11,6 +11,7 @@ from django.db import connection
 from django.conf import settings
 from django.contrib.gis.geos import Polygon, MultiPolygon
 from django.utils import timezone
+from core.utils.errors import get_public_error_message
 from georepo.models.dataset import Dataset
 from georepo.models.dataset_view import DatasetView
 from georepo.models.id_type import IdType
@@ -450,7 +451,7 @@ def process_geocoding_request(request_id):
         print(traceback.format_exc())
         logger.error('Failed to process geocoding request!')
         logger.error(ex)
-        errors = str(ex)
+        errors = get_public_error_message(ex)
     finally:
         # end process
         end_process_geocoding_request(

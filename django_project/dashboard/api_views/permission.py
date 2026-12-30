@@ -15,6 +15,7 @@ from guardian.shortcuts import (
     get_objects_for_group
 )
 from azure_auth.backends import AzureAuthRequiredMixin
+from georepo.utils.url_helper import get_int_param
 from georepo.models import (
     Module,
     Dataset,
@@ -217,8 +218,8 @@ class PermissionActorList(AzureAuthRequiredMixin, APIView):
         return UserPermissionSerializer
 
     def get(self, request, *args, **kwargs):
-        page = int(self.request.GET.get('page', '1'))
-        page_size = int(self.request.GET.get('page_size', '50'))
+        page = get_int_param(self.request, 'page', 1)
+        page_size = get_int_param(self.request, 'page_size', 50, min_value=1)
         search_text = self.request.GET.get('search_text', None)
         # MODULE, DATASET, DATASETVIEW
         object_type = kwargs.get('object_type')

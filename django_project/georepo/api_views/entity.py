@@ -1,5 +1,6 @@
 import os
 import json
+import logging
 import math
 from typing import Tuple
 from datetime import datetime
@@ -76,7 +77,7 @@ from georepo.utils.unique_code import (
 )
 from georepo.utils.url_helper import get_ucode_from_url_path
 from georepo.utils.uuid_helper import get_uuid_value
-from georepo.utils.url_helper import get_page_size
+from georepo.utils.url_helper import get_int_param, get_page_size
 from georepo.api_views.api_collections import (
     SEARCH_ENTITY_TAG,
     OPERATION_ENTITY_TAG,
@@ -114,6 +115,8 @@ from georepo.utils.layers import (
     validate_layer_file_metadata
 )
 from georepo.utils.dataset_view import check_entity_in_view
+
+logger = logging.getLogger(__name__)
 
 
 class DatasetDetailCheckPermission(object):
@@ -1008,7 +1011,7 @@ class EntitySearchBase(ApiCache, DatasetDetailCheckPermission, APISortBase):
         Return (paginated response, response headers)
         """
         # pagination parameter
-        page = int(self.request.GET.get('page', '1'))
+        page = get_int_param(self.request, 'page', 1)
         page_size = get_page_size(self.request)
         # json or geojson. Default to json
         format = self.request.GET.get('format', 'json')
@@ -1230,7 +1233,7 @@ class EntityFuzzySearch(EntitySearchBase):
 
     def generate_response(self, entities, context=None):
         # pagination parameter
-        page = int(self.request.GET.get('page', '1'))
+        page = get_int_param(self.request, 'page', 1, min_value=1)
         page_size = get_page_size(self.request)
         # json or geojson. Default to json
         format = self.request.GET.get('format', 'json')
@@ -3691,13 +3694,14 @@ class EntityBatchGeocoding(EntityContainmentCheck):
             geocoding_request.file = file_obj
             geocoding_request.save(update_fields=['file'])
         except Exception as ex:
+            logger.error(ex, exc_info=True)
             if geocoding_request:
                 # if fail to upload, remove the file
                 geocoding_request.delete()
             return Response(
                 status=400,
                 data=APIErrorSerializer({
-                    'detail': f'Unable to save the file: {str(ex)}'
+                    'detail': 'Unable to save the file.'
                 }).data
             )
         finally:

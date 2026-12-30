@@ -10,11 +10,10 @@ from django.core.exceptions import (
     PermissionDenied
 )
 from django.http import Http404
-from django.db.utils import (
-    ProgrammingError
-)
 import logging
 import traceback
+
+from core.utils.errors import UNEXPECTED_ERROR_MESSAGE
 
 
 logger = logging.getLogger(__name__)
@@ -39,21 +38,11 @@ def custom_exception_handler(exc, context):
     # to get the standard error response.
     response = exception_handler(exc, context)
 
-    # Now add the HTTP status code to the response.
-    if response and response.status_code == 500:
+    if response is not None and response.status_code == 500:
         log_exception(exc)
         response.status_code = 400
-        response.data['detail'] = str(exc)
+        response.data = {'detail': UNEXPECTED_ERROR_MESSAGE}
     elif isinstance(exc, ValidationError):
-        log_exception(exc)
-        response = Response(
-            {
-                'detail': str(exc)
-            },
-            status=400,
-            headers={}
-        )
-    elif isinstance(exc, ProgrammingError):
         log_exception(exc)
         response = Response(
             {
@@ -64,10 +53,10 @@ def custom_exception_handler(exc, context):
         )
     elif response is None:
         log_exception(exc)
-        # catch any other exception
+        # the message may contain SQL or other internals, keep it in the log
         response = Response(
             {
-                'detail': str(exc)
+                'detail': UNEXPECTED_ERROR_MESSAGE
             },
             status=400,
             headers={}

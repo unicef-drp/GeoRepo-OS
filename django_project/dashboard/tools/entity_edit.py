@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.db.models import Max
 from django.db.models.fields.files import FieldFile
+from core.utils.errors import get_public_error_message
 
 
 from georepo.models.id_type import IdType
@@ -273,7 +274,7 @@ class BatchEntityEditBaseImporter(object):
         except Exception as ex:
             logger.error(ex)
             logger.error(traceback.format_exc())
-            error = str(ex)
+            error = get_public_error_message(ex)
             is_success = False
         finally:
             self.process_ended(is_success, error)

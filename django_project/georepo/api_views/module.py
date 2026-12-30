@@ -10,7 +10,7 @@ from django.utils.decorators import method_decorator
 from core.mixins import APILoggingMixin
 from georepo.serializers.module import ModuleSerializer
 from georepo.models.module import Module
-from georepo.utils.url_helper import get_page_size
+from georepo.utils.url_helper import get_int_param, get_page_size
 from georepo.api_views.api_collections import SEARCH_MODULE_TAG
 from georepo.utils.api_parameters import common_api_params
 
@@ -82,7 +82,7 @@ class ModuleList(APILoggingMixin, APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, *args, **kwargs):
-        page = int(request.GET.get('page', '1'))
+        page = get_int_param(request, 'page', 1)
         page_size = get_page_size(request)
 
         modules = Module.objects.filter(
